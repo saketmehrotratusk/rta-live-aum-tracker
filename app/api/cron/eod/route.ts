@@ -5,7 +5,7 @@ import { runEod } from "@/lib/server/eod";
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
-// Scheduled in vercel.json: 16:15 IST, Mon–Fri.
+// Scheduled in vercel.json: 17:00 IST, Mon–Fri.
 export async function GET(req: Request) {
   const denied = requireCron(req);
   if (denied) return denied;

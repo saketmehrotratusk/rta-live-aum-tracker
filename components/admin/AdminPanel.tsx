@@ -188,7 +188,7 @@ function EodCard({ secret, onRan }: { secret: string; onRan: () => void }) {
   return (
     <Card title="End-of-day closes">
       <p className="text-sm text-muted-foreground">
-        Runs automatically at <b>16:15 IST, Monday–Friday</b>: pulls the day&apos;s Yahoo Finance daily candle (open, high, low, close, volume) for each RTA,
+        Runs automatically at <b>17:00 IST, Monday–Friday</b>: pulls the day&apos;s Yahoo Finance daily candle (open, high, low, close, volume) for each RTA,
         NIFTY 50 and NIFTY 500, stores it in Supabase, and rebuilds the modelled industry AUM. TTM EPS, sales and share count are held at the last Ace Equity file, so PE
         and Mcap / Sales move with price until the next upload. Ace Equity rows are never overwritten.
       </p>

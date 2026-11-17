@@ -42,7 +42,7 @@ npm run dev                  # http://localhost:3100
 - Prices come from the Yahoo Finance chart API: `CAMS.NS`, `KFINTECH.NS` (stored in `companies.yahoo_symbol`) and `^NSEI` for NIFTY 50. No key or token.
 - `/admin` (header link) unlocks with `ADMIN_SECRET`. Cards: Agent Ops (run log), Live share prices (connection test), End-of-day closes.
 - `/api/live` returns the quotes (cached 15s). The dashboard polls it every 30s; in market hours the analytics run on the live price, with industry equity AUM moved by NIFTY from the latest anchor.
-- EOD: Vercel Cron calls `/api/cron/eod` at 16:15 IST Mon–Fri (`vercel.json`). It stores Yahoo daily candles in `daily_prices` (`source = 'yahoo'`), extends `industry_aum_daily`, and logs to `ops_log`. TTM EPS, sales and shares are held at the last Ace Equity row. Ace Equity rows are never overwritten. Sessions Yahoo leaves blank are skipped and logged as a warning. "Store closes now" on the Admin page backfills missed days (up to 30).
+- EOD: Vercel Cron calls `/api/cron/eod` at 17:00 IST Mon–Fri (`vercel.json`). It stores Yahoo daily candles in `daily_prices` (`source = 'yahoo'`), extends `industry_aum_daily`, and logs to `ops_log`. TTM EPS, sales and shares are held at the last Ace Equity row. Ace Equity rows are never overwritten. Sessions Yahoo leaves blank are skipped and logged as a warning. "Store closes now" on the Admin page backfills missed days (up to 30).
 
 ## Vercel env vars
 | Name | Notes |
