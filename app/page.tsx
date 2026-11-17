@@ -1,12 +1,12 @@
 import RtaAnalytics from "@/components/RtaAnalytics";
-import { loadDataset } from "@/lib/load";
+import { loadDataset, loadDefaultView } from "@/lib/load";
 import SiteHeader from "@/components/SiteHeader";
 
 // Re-read Supabase at most every 5 minutes.
 export const revalidate = 300;
 
 export default async function Page() {
-  const ds = await loadDataset("CAMS");
+  const [ds, view] = await Promise.all([loadDataset("CAMS"), loadDefaultView()]);
   return (
     <>
       <SiteHeader asOf={ds.asOf} />
@@ -20,7 +20,7 @@ export default async function Page() {
         </div>
         <div className="rta-panel">
           <div className="flex-1 text-sm outline-none">
-            <RtaAnalytics ds={ds} />
+            <RtaAnalytics ds={ds} defaultView={view} />
           </div>
         </div>
       </main>

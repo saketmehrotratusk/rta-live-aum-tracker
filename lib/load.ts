@@ -4,6 +4,7 @@ import raw from "@/data/cams.json";
 import aumInputs from "@/data/aum_inputs.json";
 import { buildAumDaily } from "./aumModel";
 import type { AumRow, Dataset } from "./data";
+import { BUILTIN_VIEW, parseView, type SavedView } from "./view";
 
 const toAumRow = (r: {
   d: string;
@@ -131,4 +132,16 @@ export async function latestDate(companyKey = "CAMS"): Promise<string> {
   const sb = createClient(url, key, { auth: { persistSession: false } });
   const { data } = await sb.from("daily_prices").select("d").eq("company_key", companyKey).order("d", { ascending: false }).limit(1).maybeSingle();
   return data ? String(data.d) : localCams.asOf;
+}
+
+/** Site-wide default view (shared Save). Falls back to the built-in default if unset or invalid. */
+export async function loadDefaultView(): Promise<SavedView> {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+  if (!url || !key) return { ...BUILTIN_VIEW, savedAt: null };
+  const sb = createClient(url, key, { auth: { persistSession: false } });
+  const { data } = await sb.from("app_settings").select("value").eq("key", "default_view").maybeSingle();
+  const v = parseView(data?.value);
+  const at = (data?.value as { savedAt?: unknown } | undefined)?.savedAt;
+  return v ? { ...v, savedAt: typeof at === "string" ? at : null } : { ...BUILTIN_VIEW, savedAt: null };
 }

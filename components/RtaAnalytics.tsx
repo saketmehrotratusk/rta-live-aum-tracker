@@ -1,8 +1,8 @@
 "use client";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { BASES, BASIS_LABEL, BASIS_UNIT, joined, type Basis, type Dataset } from "@/lib/data";
-import { computeFit, DEFAULT_FIT, normalizeFit, type FitSettings } from "@/lib/fit";
-import { usePersisted } from "@/lib/persist";
+import { computeFit, type FitSettings } from "@/lib/fit";
+import { describeView, sameView, type DashboardView, type SavedView, type Section } from "@/lib/view";
 import { fmtDow, inr } from "@/lib/stats";
 import AumSummary from "./sections/AumSummary";
 import Predictor from "./sections/Predictor";
@@ -12,8 +12,6 @@ import Valuation from "./sections/Valuation";
 import { FitBar } from "./ui";
 import { useLive } from "@/lib/useLive";
 import { withLive } from "@/lib/live";
-
-type Section = "summary" | "predictor" | "ratio" | "regression" | "valuation";
 
 const NAV: { key: Section; label: string; icon: React.ReactNode }[] = [
   {
@@ -56,20 +54,37 @@ const RTAS = [
   { key: "KFINTECH", ready: false },
 ];
 
-export default function RtaAnalytics({ ds: stored }: { ds: Dataset }) {
+export default function RtaAnalytics({ ds: stored, defaultView }: { ds: Dataset; defaultView: SavedView }) {
   const live = useLive();
   const { ds, isLive } = useMemo(() => withLive(stored, live), [stored, live]);
-  const [section, setSection] = usePersisted<Section>("section", "summary");
-  // Total (incl. debt) is the default view
-  const [basisRaw, setBasis] = usePersisted<Basis>("basis.v3", "tot");
-  const basis: Basis = BASES.includes(basisRaw) ? basisRaw : "tot";
+  // Every visitor starts from the shared default view; Save makes the current view the default for everyone.
+  const [saved, setSavedView] = useState<SavedView>(defaultView);
+  const [section, setSection] = useState<Section>(defaultView.section);
+  const [basis, setBasis] = useState<Basis>(defaultView.basis);
+  const [s, setFitS] = useState<FitSettings>(defaultView.fit);
   const [rail, setRail] = useState(false);
-  const [savedRaw, setSaved] = usePersisted<{ s: FitSettings; at: string } | null>("fit.default", null);
-  const saved = savedRaw ? { ...savedRaw, s: normalizeFit(savedRaw.s) } : null; // older saves had { levels }
-  const [fitS, setFitS] = useState<FitSettings | null>(null);
-  const s = fitS ?? saved?.s ?? DEFAULT_FIT;
   const setFit = (p: Partial<FitSettings>) => setFitS({ ...s, ...p });
-  const dirty = JSON.stringify(s) !== JSON.stringify(saved?.s ?? DEFAULT_FIT);
+  const current: DashboardView = { basis, section, fit: s };
+  const dirty = !sameView(current, saved);
+  const [saving, setSaving] = useState(false);
+  const [saveMsg, setSaveMsg] = useState<string | null>(null);
+  const viewKey = JSON.stringify(current);
+  useEffect(() => setSaveMsg(null), [viewKey]); // a new change replaces the last save message
+  async function saveView() {
+    setSaving(true);
+    setSaveMsg(null);
+    try {
+      const r = await fetch("/api/default-view", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(current) });
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.error ?? "Save failed");
+      setSavedView(j as SavedView);
+      setSaveMsg("Saved as the default view for everyone");
+    } catch (e) {
+      setSaveMsg(e instanceof Error ? e.message : "Save failed");
+    } finally {
+      setSaving(false);
+    }
+  }
 
   const all = useMemo(() => joined(ds, basis), [ds, basis]);
   const fit = useMemo(() => computeFit(all, s), [all, s]);
@@ -87,9 +102,12 @@ export default function RtaAnalytics({ ds: stored }: { ds: Dataset }) {
   const dayChg = liveQ?.prevClose ? last.c / liveQ.prevClose - 1 : last.c / prev.c - 1;
   const priceNote = isLive ? "live" : "close";
   const lastAum = ds.aum[ds.aum.length - 1][basis];
-  const savedNote = saved
-    ? `On the saved settings (${saved.s.range} · ${saved.s.ma}D · ${saved.s.corr}) · saved ${saved.at}`
-    : `On the default settings (${DEFAULT_FIT.range} · ${DEFAULT_FIT.ma}D · daily % chg)`;
+  const savedAtTxt = saved.savedAt
+    ? new Date(saved.savedAt).toLocaleString("en-GB", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })
+    : null;
+  const savedNote = dirty
+    ? `Unsaved changes · default is ${describeView(saved)}`
+    : `On the default view${savedAtTxt ? ` · saved ${savedAtTxt}` : ""}`;
 
   const showFitBar = section === "ratio" || section === "regression";
 
@@ -163,6 +181,12 @@ export default function RtaAnalytics({ ds: stored }: { ds: Dataset }) {
               </button>
             ))}
           </span>
+          <span className="aa-save" title={dirty ? `Default for everyone: ${describeView(saved)}` : "This is the default view for everyone"}>
+            <button type="button" className="aa-btn" disabled={!dirty || saving} onClick={saveView}>
+              {saving ? "Saving..." : "Save view"}
+            </button>
+            <span className="aa-save-note">{saveMsg ?? savedNote}</span>
+          </span>
         </div>
 
         <h2 className="aa-title">{TITLES[section]}</h2>
@@ -201,12 +225,7 @@ export default function RtaAnalytics({ ds: stored }: { ds: Dataset }) {
                 showAumOnly={section === "ratio"}
                 savedNote={savedNote}
                 dirty={dirty}
-                onSave={() => {
-                  const now = new Date();
-                  const at = `${now.getDate()} ${now.toLocaleString("en-GB", { month: "short" })}, ${now.toTimeString().slice(0, 5)}`;
-                  setSaved({ s, at });
-                  setFitS(null);
-                }}
+                onSave={saveView}
               />
             )}
 
