@@ -297,14 +297,12 @@ function parseNifty500Csv(text: string): { d: string; close: number }[] {
 
 function AumModelCard({ secret, onChange }: { secret: string; onChange: () => void }) {
   const [info, setInfo] = useState<AumInfo | null>(null);
-  const [rate, setRate] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ kind: "ok" | "err" | "warn"; text: string } | null>(null);
   const load = useCallback(() => {
     api<AumInfo>("/api/admin/aum", secret)
       .then((j) => {
         setInfo(j);
-        setRate((j.rate * 100).toFixed(2));
       })
       .catch((e) => setMsg({ kind: "err", text: e.message }));
   }, [secret]);
@@ -348,12 +346,11 @@ function AumModelCard({ secret, onChange }: { secret: string; onChange: () => vo
     }
   }
 
-  const rateNum = Number(rate) / 100;
   return (
     <Card title="Industry AUM model">
       <p className="text-sm text-muted-foreground">
         <b>Excl. debt</b> (equity + hybrid + solution-oriented + others) moves daily with NIFTY 500 between month-end anchors; the month&apos;s gap is phased in
-        evenly by trading day. <b>Debt</b> (excl. liquid and overnight) grows at the annual rate below, compounded by calendar day; the month-end gap to actual
+        evenly by trading day. <b>Debt</b> (excl. liquid and overnight) grows at the annual rate set on the dashboard, compounded by calendar day; the month-end gap to actual
         debt AUM is the month&apos;s net flow, phased in the same way. <b>Total</b> = excl. debt + debt. After the last month-end, both are provisional.
       </p>
       {info && (
@@ -391,13 +388,10 @@ function AumModelCard({ secret, onChange }: { secret: string; onChange: () => vo
         </div>
       )}
       <div className="adm-row">
-        <label className="adm-field">
-          <span className="text-xs font-medium text-muted-foreground">Debt annual growth rate (%)</span>
-          <input className="adm-input adm-input--date" inputMode="decimal" value={rate} onChange={(e) => setRate(e.target.value)} />
-        </label>
-        <Btn onClick={() => post({ rate: rateNum }, "rate")} disabled={!!busy || !Number.isFinite(rateNum) || rate.trim() === "" || (info != null && Math.abs(rateNum - info.rate) < 1e-9)}>
-          {busy === "rate" ? "Saving..." : "Save rate & rebuild"}
-        </Btn>
+        <p className="text-sm">
+          Debt growth rate: <b>{info ? `${(info.rate * 100).toFixed(2)}% a year` : "—"}</b>{" "}
+          <span className="text-muted-foreground">— set it on the dashboard, next to the AUM switch (applies to everyone).</span>
+        </p>
         <Btn variant="outline" onClick={() => post({}, "rebuild")} disabled={!!busy}>
           {busy === "rebuild" ? "Rebuilding..." : "Rebuild now"}
         </Btn>

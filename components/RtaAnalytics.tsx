@@ -10,6 +10,7 @@ import Ratio from "./sections/Ratio";
 import Regression from "./sections/Regression";
 import Valuation from "./sections/Valuation";
 import { FitBar } from "./ui";
+import DebtRate from "./DebtRate";
 import { useLive } from "@/lib/useLive";
 import { withLive } from "@/lib/live";
 
@@ -167,7 +168,8 @@ export default function RtaAnalytics({ ds: stored, defaultView }: { ds: Dataset;
             <span className="aa-chip-val">₹{inr(last.c, 2)}</span>
             {isLive ? <span className="aa-live">LIVE</span> : <span className="aa-chip-note">LAST CLOSE</span>}
           </span>
-          <span className="aa-chip" role="group" aria-label="AUM basis" style={{ marginLeft: "auto", gap: 4, padding: "3px 4px" }}>
+          <span className="aa-aumctl">
+          <span className="aa-chip" role="group" aria-label="AUM basis" style={{ gap: 4, padding: "3px 4px" }}>
             {BASES.map((b) => (
               <button
                 key={b}
@@ -180,6 +182,8 @@ export default function RtaAnalytics({ ds: stored, defaultView }: { ds: Dataset;
                 {BASIS_LABEL[b]}
               </button>
             ))}
+          </span>
+          <DebtRate rate={stored.debtRate} />
           </span>
           <span className="aa-save" title={dirty ? `Default for everyone: ${describeView(saved)}` : "This is the default view for everyone"}>
             <button type="button" className="aa-btn" disabled={!dirty || saving} onClick={saveView}>

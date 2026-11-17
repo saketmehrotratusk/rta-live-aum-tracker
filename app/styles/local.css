@@ -151,3 +151,14 @@ body {
 .aa .aa-save { display: inline-flex; align-items: center; gap: 8px; }
 .aa .aa-save .aa-btn { white-space: nowrap; }
 .aa .aa-save-note { font-size: 11.5px; color: var(--pl-color-text-muted); max-width: 22rem; line-height: 1.3; }
+
+/* Debt build-up rate control in the analytics strip */
+.aa .aa-debt { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--pl-ledger-grid); padding: 3px 6px; font-size: 12px; }
+.aa .aa-debt-label { font: 700 11px/1.2 var(--pl-font-condensed); letter-spacing: 0.06em; text-transform: uppercase; color: var(--pl-color-primary); }
+.aa .aa-debt-input { width: 4.2rem; height: 26px; border: 1px solid var(--pl-color-border); padding: 0 6px; font: 600 12.5px/1 var(--pl-font-sans); font-variant-numeric: tabular-nums; text-align: right; background: #fff; color: var(--pl-color-text); }
+.aa .aa-debt-input:focus-visible { outline: 2px solid var(--pl-color-primary); outline-offset: 0; }
+.aa .aa-debt-unit { color: var(--pl-color-text-muted); font-size: 11.5px; }
+.aa .aa-debt .aa-btn { padding: 3px 10px; }
+.aa .aa-debt-msg { font-size: 11px; color: var(--pl-chg-pos); max-width: 16rem; line-height: 1.25; }
+.aa .aa-debt-msg.is-err { color: var(--pl-chg-neg); }
+.aa .aa-aumctl { margin-left: auto; display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
