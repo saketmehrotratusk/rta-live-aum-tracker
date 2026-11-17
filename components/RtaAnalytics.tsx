@@ -1,6 +1,6 @@
 "use client";
 import { useMemo, useState } from "react";
-import { BASIS_UNIT, joined, type Basis, type Dataset } from "@/lib/data";
+import { BASES, BASIS_LABEL, BASIS_UNIT, joined, type Basis, type Dataset } from "@/lib/data";
 import { computeFit, DEFAULT_FIT, type FitSettings } from "@/lib/fit";
 import { usePersisted } from "@/lib/persist";
 import { fmtDow, inr } from "@/lib/stats";
@@ -60,8 +60,9 @@ export default function RtaAnalytics({ ds: stored }: { ds: Dataset }) {
   const live = useLive();
   const { ds, isLive } = useMemo(() => withLive(stored, live), [stored, live]);
   const [section, setSection] = usePersisted<Section>("section", "summary");
-  const [basisRaw, setBasis] = usePersisted<Basis>("basis.v2", "exd");
-  const basis: Basis = basisRaw === "tot" ? "tot" : "exd";
+  // Total (incl. debt) is the default view
+  const [basisRaw, setBasis] = usePersisted<Basis>("basis.v3", "tot");
+  const basis: Basis = BASES.includes(basisRaw) ? basisRaw : "tot";
   const [rail, setRail] = useState(false);
   const [saved, setSaved] = usePersisted<{ s: FitSettings; at: string } | null>("fit.default", null);
   const [fitS, setFitS] = useState<FitSettings | null>(null);
@@ -134,7 +135,7 @@ export default function RtaAnalytics({ ds: stored }: { ds: Dataset }) {
 
       <div className="aa-main">
         <div className="aa-strip">
-          <span className="aa-strip-label">Industry {basis === "exd" ? "AUM excl. debt" : "total AUM"}</span>
+          <span className="aa-strip-label">Industry {BASIS_UNIT[basis]}</span>
           <span className="aa-chip">
             <span className="aa-chip-key">INDUSTRY</span>
             <span className="aa-chip-val">₹{inr(lastAum)} Cr</span>
@@ -148,7 +149,7 @@ export default function RtaAnalytics({ ds: stored }: { ds: Dataset }) {
             {isLive ? <span className="aa-live">LIVE</span> : <span className="aa-chip-note">LAST CLOSE</span>}
           </span>
           <span className="aa-chip" role="group" aria-label="AUM basis" style={{ marginLeft: "auto", gap: 4, padding: "3px 4px" }}>
-            {(["exd", "tot"] as Basis[]).map((b) => (
+            {BASES.map((b) => (
               <button
                 key={b}
                 type="button"
@@ -157,7 +158,7 @@ export default function RtaAnalytics({ ds: stored }: { ds: Dataset }) {
                 className="aa-basis-btn"
                 data-on={basis === b ? "1" : undefined}
               >
-                {b === "exd" ? "Excl. debt" : "Total"}
+                {BASIS_LABEL[b]}
               </button>
             ))}
           </span>

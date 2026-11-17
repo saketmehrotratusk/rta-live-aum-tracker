@@ -24,7 +24,7 @@ const b = buildAumDaily(inp.anchors, inp.nifty500, inp.debt_growth_rate);
 const r2 = (x: number) => Math.round(x * 100) / 100;
 await put(
   "industry_aum_daily",
-  b.rows.map((r) => ({ ...r, ex_debt: r2(r.ex_debt), debt: r2(r.debt), total: r2(r.total), ex_debt_raw: r2(r.ex_debt_raw), debt_raw: r2(r.debt_raw) })),
+  b.rows.map((r) => ({ ...r, equity: r2(r.equity), ehs: r2(r.ehs), ex_debt: r2(r.ex_debt), debt: r2(r.debt), total: r2(r.total), ex_debt_raw: r2(r.ex_debt_raw), debt_raw: r2(r.debt_raw) })),
   "d",
 );
 if (b.flags.length) console.log("flags:", b.flags);

@@ -5,9 +5,21 @@ import aumInputs from "@/data/aum_inputs.json";
 import { buildAumDaily } from "./aumModel";
 import type { AumRow, Dataset } from "./data";
 
-const toAumRow = (r: { d: string; ex_debt: number; debt: number; total: number; nifty500: number; is_anchor: boolean; is_provisional: boolean }): AumRow => ({
+const toAumRow = (r: {
+  d: string;
+  ex_debt: number;
+  equity: number;
+  ehs: number;
+  debt: number;
+  total: number;
+  nifty500: number;
+  is_anchor: boolean;
+  is_provisional: boolean;
+}): AumRow => ({
   d: r.d,
   exd: r.ex_debt,
+  ehs: r.ehs,
+  eq: r.equity,
   debt: r.debt,
   tot: r.total,
   n500: r.nifty500,
@@ -49,11 +61,37 @@ export async function loadDataset(companyKey = "CAMS"): Promise<Dataset & { sour
       sb.from("daily_prices").select("d,close,mcap,pe,ps,nifty").eq("company_key", companyKey).order("d").range(f, t),
     ),
     fetchAll<Record<string, unknown>>((f, t) =>
-      sb.from("industry_aum_daily").select("d,ex_debt,debt,total,nifty500,is_anchor,is_provisional").order("d").range(f, t),
+      sb.from("industry_aum_daily").select("d,ex_debt,equity,ehs,debt,total,nifty500,is_anchor,is_provisional").order("d").range(f, t),
     ),
     sb.from("app_settings").select("value").eq("key", "debt_growth_rate").maybeSingle(),
   ]);
   if (cErr || !company) throw new Error(cErr?.message ?? `Unknown company ${companyKey}`);
+
+  // Equity / Eq+Hyb+Sol columns are filled by the server rebuild. Until it has run, compute them
+  // here from the same public inputs (anchors + NIFTY 500 closes + debt rate).
+  let aumRows = aum;
+  if (aum.some((r) => r.equity == null || r.ehs == null)) {
+    const [anchors, closes] = await Promise.all([
+      fetchAll<Record<string, unknown>>((f, t) => sb.from("aum_anchors").select("month,ex_debt,debt_core,equity,hybrid,solution_oriented").order("month").range(f, t)),
+      fetchAll<Record<string, unknown>>((f, t) => sb.from("index_closes").select("d,close").eq("index_key", "NIFTY500").order("d").range(f, t)),
+    ]);
+    const built = buildAumDaily(
+      anchors.map((a) => ({
+        month: String(a.month),
+        ex_debt: Number(a.ex_debt),
+        debt_core: Number(a.debt_core),
+        equity: Number(a.equity),
+        hybrid: Number(a.hybrid),
+        solution_oriented: Number(a.solution_oriented),
+      })),
+      closes.map((c) => ({ d: String(c.d), close: Number(c.close) })),
+      Number.isFinite(Number(rate?.value)) ? Number(rate?.value) : 0.07,
+    );
+    const byD = new Map(built.rows.map((r) => [r.d, r]));
+    aumRows = aum
+      .filter((r) => byD.has(String(r.d)))
+      .map((r) => ({ ...r, equity: r.equity ?? byD.get(String(r.d))!.equity, ehs: r.ehs ?? byD.get(String(r.d))!.ehs }));
+  }
 
   const p = prices.map((r) => ({
     d: String(r.d),
@@ -68,10 +106,12 @@ export async function loadDataset(companyKey = "CAMS"): Promise<Dataset & { sour
     company: company as Dataset["company"],
     asOf: p[p.length - 1].d,
     prices: p,
-    aum: aum.map((r) =>
+    aum: aumRows.map((r) =>
       toAumRow({
         d: String(r.d),
         ex_debt: Number(r.ex_debt),
+        equity: Number(r.equity),
+        ehs: Number(r.ehs),
         debt: Number(r.debt),
         total: Number(r.total),
         nifty500: Number(r.nifty500),

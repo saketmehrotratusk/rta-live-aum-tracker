@@ -11,8 +11,11 @@
 
 export interface AumAnchor {
   month: string; // YYYY-MM
-  ex_debt: number;
-  debt_core: number;
+  ex_debt: number; // equity + hybrid + solution-oriented + others
+  debt_core: number; // debt - liquid - overnight
+  equity: number;
+  hybrid: number;
+  solution_oriented: number;
 }
 
 export interface IndexClose {
@@ -22,6 +25,8 @@ export interface IndexClose {
 
 export interface AumDailyRow {
   d: string;
+  equity: number; // equity only (NIFTY 500 method)
+  ehs: number; // equity + hybrid + solution-oriented (NIFTY 500 method)
   ex_debt: number;
   debt: number;
   total: number;
@@ -75,6 +80,11 @@ export function buildAumDaily(anchorsIn: AumAnchor[], niftyIn: IndexClose[], deb
     const n = seg.length;
     const i0 = close.get(p.ad)!;
     const exRaw = seg.map((x) => (p.ex_debt * x.close) / i0);
+    const eqRaw = seg.map((x) => (p.equity * x.close) / i0);
+    const ehsP = p.equity + p.hybrid + p.solution_oriented;
+    const ehsRaw = seg.map((x) => (ehsP * x.close) / i0);
+    const sEq = c.equity / eqRaw[n - 1];
+    const sEhs = (c.equity + c.hybrid + c.solution_oriented) / ehsRaw[n - 1];
     const dRaw = seg.map((x) => p.debt_core * Math.pow(1 + debtRate, days(p.ad, x.d) / 365));
     const sEx = c.ex_debt / exRaw[n - 1];
     const sD = c.debt_core / dRaw[n - 1];
@@ -84,6 +94,8 @@ export function buildAumDaily(anchorsIn: AumAnchor[], niftyIn: IndexClose[], deb
       const debt = dRaw[k] * (1 + (sD - 1) * f);
       rows.push({
         d: x.d,
+        equity: eqRaw[k] * (1 + (sEq - 1) * f),
+        ehs: ehsRaw[k] * (1 + (sEhs - 1) * f),
         ex_debt: ex,
         debt,
         total: ex + debt,
@@ -105,8 +117,11 @@ export function buildAumDaily(anchorsIn: AumAnchor[], niftyIn: IndexClose[], deb
     for (const x of cal.filter((n) => n.d > last.ad)) {
       const ex = (last.ex_debt * x.close) / i0;
       const debt = last.debt_core * Math.pow(1 + debtRate, days(last.ad, x.d) / 365);
+      const kx = x.close / i0;
       rows.push({
         d: x.d,
+        equity: last.equity * kx,
+        ehs: (last.equity + last.hybrid + last.solution_oriented) * kx,
         ex_debt: ex,
         debt,
         total: ex + debt,
@@ -122,9 +137,15 @@ export function buildAumDaily(anchorsIn: AumAnchor[], niftyIn: IndexClose[], deb
   return { rows, qa, flags };
 }
 
-/** Extend from the latest modelled row to a live date (provisional path: index for ex-debt, growth for debt). */
-export function extendLive(last: { d: string; ex_debt: number; debt: number; nifty500: number }, d: string, nifty500: number, debtRate: number) {
-  const ex = (last.ex_debt * nifty500) / last.nifty500;
+/** Extend from the latest modelled row to a live date (provisional path: index for the NIFTY 500 series, growth for debt). */
+export function extendLive(
+  last: { d: string; ex_debt: number; equity: number; ehs: number; debt: number; nifty500: number },
+  d: string,
+  nifty500: number,
+  debtRate: number,
+) {
+  const k = nifty500 / last.nifty500;
+  const ex = last.ex_debt * k;
   const debt = last.debt * Math.pow(1 + debtRate, days(last.d, d) / 365);
-  return { ex_debt: ex, debt, total: ex + debt };
+  return { ex_debt: ex, equity: last.equity * k, ehs: last.ehs * k, debt, total: ex + debt };
 }

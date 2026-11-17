@@ -1,5 +1,10 @@
-/** exd = industry AUM excl. debt (NIFTY 500 model); tot = excl. debt + debt core (growth-rate model). */
-export type Basis = "exd" | "tot";
+/**
+ * tot = total incl. debt (excl. debt on NIFTY 500 + debt core on the growth rate)  — default
+ * ehs = equity + hybrid + solution-oriented (NIFTY 500 method)
+ * eq  = equity only (NIFTY 500 method)
+ */
+export type Basis = "tot" | "ehs" | "eq";
+export const BASES: Basis[] = ["tot", "ehs", "eq"];
 
 export interface PriceRow {
   d: string;
@@ -13,7 +18,9 @@ export interface PriceRow {
 export interface AumRow {
   d: string;
   tot: number;
-  exd: number; // excl. debt
+  exd: number; // excl. debt (equity + hybrid + solution + others)
+  ehs: number; // equity + hybrid + solution-oriented
+  eq: number; // equity only
   debt: number; // debt core (excl. liquid & overnight)
   n500: number; // NIFTY 500 close that day
   rep: boolean; // month-end anchor day (actual), otherwise modelled
@@ -28,8 +35,13 @@ export interface Dataset {
   debtRate: number; // annual debt growth rate used by the model
 }
 
-export const BASIS_LABEL: Record<Basis, string> = { exd: "Excl. debt", tot: "Total" };
-export const BASIS_UNIT: Record<Basis, string> = { exd: "AUM excl. debt", tot: "total AUM" };
+export const BASIS_LABEL: Record<Basis, string> = { tot: "Total", ehs: "Eq + Hybrid + Sol", eq: "Equity" };
+export const BASIS_UNIT: Record<Basis, string> = { tot: "total AUM", ehs: "equity + hybrid + solution AUM", eq: "equity AUM" };
+export const BASIS_TITLE: Record<Basis, string> = {
+  tot: "Industry Total AUM (incl. debt)",
+  ehs: "Industry Equity + Hybrid + Solution-oriented AUM",
+  eq: "Industry Equity AUM",
+};
 
 /** Joined daily rows: share price + industry AUM on the same session. */
 export interface Joined {

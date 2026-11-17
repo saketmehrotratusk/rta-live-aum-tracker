@@ -1,7 +1,7 @@
 "use client";
 import { useMemo, useState } from "react";
 import type { AumRow, Basis } from "@/lib/data";
-import { BASIS_UNIT } from "@/lib/data";
+import { BASIS_TITLE, BASIS_UNIT } from "@/lib/data";
 import { dow, fq, fy, inr, mean, monthFull, parseD } from "@/lib/stats";
 import { Chg } from "../ui";
 
@@ -121,7 +121,7 @@ export default function AumSummary({ aum, basis, asOf, debtRate }: { aum: AumRow
   });
   const DOW = ["", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday"];
 
-  const title = basis === "exd" ? "Industry AUM excl. debt" : "Industry Total AUM";
+  const title = BASIS_TITLE[basis];
 
   return (
     <>
@@ -278,11 +278,12 @@ export default function AumSummary({ aum, basis, asOf, debtRate }: { aum: AumRow
       </section>
       <p className="aa-note">
         Every figure is the average daily industry {BASIS_UNIT[basis]} over the window (sum of daily values ÷ trading days), data to {asOf}. Only
-        month-end values are actual; days in between are modelled. Excl. debt (equity, hybrid, solution-oriented, others) moves with NIFTY 500 and the
-        month&apos;s unexplained gap is phased in evenly by trading day.{" "}
+        month-end values are actual; days in between are modelled.{" "}
         {basis === "tot"
-          ? `Total adds debt excl. liquid and overnight, grown at ${(debtRate * 100).toFixed(1)}% a year by calendar day, with its month-end gap (net flows) phased in the same way. `
-          : ""}
+          ? `Equity, hybrid, solution-oriented and others move with NIFTY 500, with each month's unexplained gap phased in evenly by trading day; debt (excl. liquid and overnight) grows at ${(debtRate * 100).toFixed(1)}% a year by calendar day, with its month-end gap (net flows) phased in the same way. `
+          : basis === "ehs"
+            ? "Equity + hybrid + solution-oriented moves with NIFTY 500, with each month's unexplained gap phased in evenly by trading day. "
+            : "Equity moves with NIFTY 500, with each month's unexplained gap phased in evenly by trading day. "}
         Days after the last month-end are provisional.
       </p>
     </>

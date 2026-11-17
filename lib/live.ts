@@ -31,8 +31,8 @@ export function withLive(ds: Dataset, live: LiveState): { ds: Dataset; isLive: b
   const n500 = live.nifty500?.last;
   if (n500 && !(lastAum.d === live.d && lastAum.rep)) {
     const from = lastAum.d === live.d ? aum[aum.length - 2] : lastAum;
-    const e = extendLive({ d: from.d, ex_debt: from.exd, debt: from.debt, nifty500: from.n500 }, live.d, n500, ds.debtRate);
-    const a = { d: live.d, exd: e.ex_debt, debt: e.debt, tot: e.total, n500, rep: false, prov: true };
+    const e = extendLive({ d: from.d, ex_debt: from.exd, equity: from.eq, ehs: from.ehs, debt: from.debt, nifty500: from.n500 }, live.d, n500, ds.debtRate);
+    const a = { d: live.d, exd: e.ex_debt, ehs: e.ehs, eq: e.equity, debt: e.debt, tot: e.total, n500, rep: false, prov: true };
     aum = lastAum.d === live.d ? [...aum.slice(0, -1), a] : [...aum, a];
   }
   return { ds: { ...ds, asOf: live.d, prices, aum }, isLive: live.marketOpen };

@@ -25,12 +25,19 @@ export async function getDebtRate(): Promise<number> {
 export async function rebuildAum(trigger: string) {
   const sb = supabaseAdmin();
   const [anchors, closes, rate] = await Promise.all([
-    all<AumAnchor>((f, t) => sb.from("aum_anchors").select("month,ex_debt,debt_core").order("month").range(f, t)),
+    all<AumAnchor>((f, t) => sb.from("aum_anchors").select("month,ex_debt,debt_core,equity,hybrid,solution_oriented").order("month").range(f, t)),
     all<IndexClose>((f, t) => sb.from("index_closes").select("d,close").eq("index_key", NIFTY500_KEY).order("d").range(f, t)),
     getDebtRate(),
   ]);
   const b = buildAumDaily(
-    anchors.map((a) => ({ month: a.month, ex_debt: Number(a.ex_debt), debt_core: Number(a.debt_core) })),
+    anchors.map((a) => ({
+      month: a.month,
+      ex_debt: Number(a.ex_debt),
+      debt_core: Number(a.debt_core),
+      equity: Number(a.equity),
+      hybrid: Number(a.hybrid),
+      solution_oriented: Number(a.solution_oriented),
+    })),
     closes.map((c) => ({ d: String(c.d), close: Number(c.close) })),
     rate,
   );
@@ -38,6 +45,8 @@ export async function rebuildAum(trigger: string) {
   const r2 = (x: number) => Math.round(x * 100) / 100;
   const rows = b.rows.map((r) => ({
     ...r,
+    equity: r2(r.equity),
+    ehs: r2(r.ehs),
     ex_debt: r2(r.ex_debt),
     debt: r2(r.debt),
     total: r2(r.total),
