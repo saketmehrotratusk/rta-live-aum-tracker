@@ -1,4 +1,4 @@
-// Merge a live Dhan quote into the stored dataset so every section recomputes on it.
+// Merge a live Yahoo Finance quote into the stored dataset so every section recomputes on it.
 import type { Dataset } from "./data";
 import { modelAum, niftyLookup, scaleMultiples } from "./model";
 import type { LiveState } from "./useLive";

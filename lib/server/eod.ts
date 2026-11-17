@@ -1,7 +1,7 @@
 import "server-only";
 import { revalidatePath } from "next/cache";
 import { istNow, modelAum, niftyLookup, scaleMultiples } from "../model";
-import { dailyCandles, NIFTY } from "./dhan";
+import { dailyCandles, NIFTY_SYMBOL } from "./yahoo";
 import { logOp, supabaseAdmin } from "./supabase";
 
 export interface EodResult {
@@ -16,7 +16,7 @@ export interface EodResult {
 const addDays = (d: string, n: number) => new Date(Date.parse(d + "T00:00:00Z") + n * 86400000).toISOString().slice(0, 10);
 
 /**
- * Store end-of-day closes from Dhan daily candles for every RTA with a Dhan mapping,
+ * Store end-of-day closes from Yahoo Finance daily candles for every RTA with a Yahoo symbol,
  * plus NIFTY, and extend the modelled industry AUM to those dates.
  * Rows already sourced from Ace Equity are never overwritten.
  */
@@ -27,7 +27,7 @@ export async function runEod(opts: { from?: string; to?: string; trigger: string
   const lastFinal = now.weekday && now.mins >= 15 * 60 + 40 ? now.d : addDays(now.d, -1);
   const to = opts.to && opts.to < lastFinal ? opts.to : lastFinal;
 
-  const { data: companies, error: cErr } = await sb.from("companies").select("key,dhan_security_id,dhan_segment").not("dhan_security_id", "is", null);
+  const { data: companies, error: cErr } = await sb.from("companies").select("key,yahoo_symbol").not("yahoo_symbol", "is", null);
   if (cErr) throw new Error(cErr.message);
 
   // Default start: the day after the latest stored CAMS row, at most 30 days back.
@@ -44,12 +44,12 @@ export async function runEod(opts: { from?: string; to?: string; trigger: string
   }
 
   try {
-    const niftyCandles = await dailyCandles(NIFTY.securityId, NIFTY.segment, from, to);
+    const niftyCandles = await dailyCandles(NIFTY_SYMBOL, from, to);
     const niftyByDate = new Map(niftyCandles.map((c) => [c.d, c.close]));
     result.dates = niftyCandles.map((c) => c.d);
 
     for (const co of companies ?? []) {
-      const candles = await dailyCandles(String(co.dhan_security_id), String(co.dhan_segment), from, to);
+      const candles = await dailyCandles(String(co.yahoo_symbol), from, to);
       // Base for multiples: the last Ace Equity row (TTM EPS, sales, shares held there).
       const { data: base } = await sb
         .from("daily_prices")
@@ -80,7 +80,7 @@ export async function runEod(opts: { from?: string; to?: string; trigger: string
             pe: m.pe,
             ps: m.ps,
             nifty: niftyByDate.get(c.d) ?? null,
-            source: "dhan",
+            source: "yahoo",
             updated_at: new Date().toISOString(),
           };
         });
@@ -89,7 +89,9 @@ export async function runEod(opts: { from?: string; to?: string; trigger: string
         if (error) throw new Error(`${co.key}: ${error.message}`);
       }
       rows.forEach((r) => result.prices.push({ company: co.key, d: r.d, close: r.close }));
-      if (!candles.length) result.skipped.push(`${co.key}: no candles ${from}→${to} (holiday or weekend)`);
+      // Sessions NIFTY traded but Yahoo left blank for this stock
+      const missing = niftyCandles.map((c) => c.d).filter((d) => !candles.some((c) => c.d === d) && !keep.has(d));
+      if (missing.length) result.skipped.push(`${co.key}: Yahoo has no candle for ${missing.join(", ")}`);
     }
 
     // Extend modelled industry AUM to the new NIFTY dates (never touch reported anchor days).
@@ -120,10 +122,11 @@ export async function runEod(opts: { from?: string; to?: string; trigger: string
     }
 
     revalidatePath("/");
-    const msg = result.prices.length
+    let msg = result.prices.length
       ? `Stored ${result.prices.length} close${result.prices.length === 1 ? "" : "s"} for ${result.dates.join(", ")}`
       : `No new trading days between ${from} and ${to}`;
-    await logOp("eod", result.prices.length ? "ok" : "warn", msg, { trigger: opts.trigger, ...result });
+    if (result.skipped.length) msg += ` · ${result.skipped.join("; ")}`;
+    await logOp("eod", result.prices.length && !result.skipped.length ? "ok" : "warn", msg, { trigger: opts.trigger, ...result });
     return result;
   } catch (e) {
     await logOp("eod", "error", e instanceof Error ? e.message : String(e), { trigger: opts.trigger, from, to });

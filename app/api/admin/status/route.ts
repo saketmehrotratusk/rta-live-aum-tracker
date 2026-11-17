@@ -17,7 +17,7 @@ export async function GET(req: Request) {
 
 async function status() {
   const sb = supabaseAdmin();
-  const { data: cos } = await sb.from("companies").select("key,ticker,dhan_security_id,active").order("key");
+  const { data: cos } = await sb.from("companies").select("key,ticker,yahoo_symbol,active").order("key");
   const rows = await Promise.all(
     (cos ?? []).map(async (c) => {
       const { data } = await sb.from("daily_prices").select("d,close,source,updated_at").eq("company_key", c.key).order("d", { ascending: false }).limit(1).maybeSingle();

@@ -31,3 +31,14 @@ export async function setSecret(key: string, value: string) {
     .upsert({ key, value, updated_at: new Date().toISOString() }, { onConflict: "key" });
   if (error) throw new Error(error.message);
 }
+
+let pub: SupabaseClient | null = null;
+
+/** Read-only client (publishable key) for public tables. */
+export function supabasePublic(): SupabaseClient {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+  if (!url || !key) throw new Error("Supabase URL / publishable key are not set");
+  pub ??= createClient(url, key, { auth: { persistSession: false } });
+  return pub;
+}

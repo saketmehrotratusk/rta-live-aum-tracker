@@ -1,8 +1,8 @@
 "use client";
-// Polls /api/live (Dhan quotes, cached server-side for 15s) while the tab is visible.
+// Polls /api/live (Yahoo Finance quotes, cached server-side for 15s) while the tab is visible.
 // One shared poller for every component on the page.
 import { useEffect, useSyncExternalStore } from "react";
-import type { Quote } from "./server/dhan";
+import type { Quote } from "./server/yahoo";
 
 export type LiveState =
   | { status: "loading" }

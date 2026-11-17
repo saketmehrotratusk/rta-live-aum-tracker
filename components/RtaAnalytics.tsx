@@ -79,7 +79,9 @@ export default function RtaAnalytics({ ds: stored }: { ds: Dataset }) {
   const prices = ds.prices;
   const last = prices[prices.length - 1];
   const prev = prices[prices.length - 2];
-  const dayChg = last.c / prev.c - 1;
+  // Day change: vs Yahoo's previous close when live (stored history may lag until the EOD job catches up)
+  const liveQ = live.status === "ok" && live.d === last.d ? live.quotes[ds.company.key] : undefined;
+  const dayChg = liveQ?.prevClose ? last.c / liveQ.prevClose - 1 : last.c / prev.c - 1;
   const priceNote = isLive ? "live" : "close";
   const lastAum = ds.aum[ds.aum.length - 1][basis];
   const savedNote = saved

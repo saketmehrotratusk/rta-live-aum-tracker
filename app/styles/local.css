@@ -138,6 +138,7 @@ body {
 .adm-badge--warn { background: rgb(245 158 11 / 0.15); color: #fbbf24; }
 .adm-badge--error { background: rgb(239 68 68 / 0.15); color: #f87171; }
 .rta-brand, .rta-asof, .rta-navlink { white-space: nowrap; }
+.rta-header { gap: 16px; }
 @media (max-width: 600px) {
   .rta-header { padding: 0 12px; }
   .rta-brand { font-size: 13px; }

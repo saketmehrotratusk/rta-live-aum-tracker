@@ -1,5 +1,6 @@
 "use client";
 // Admin page, laid out like the AMC tracker's: unlock with the admin secret, then cards.
+// Prices: Yahoo Finance (no credentials).
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { fmtLong, inr } from "@/lib/stats";
 
@@ -50,106 +51,6 @@ function rel(iso: string) {
   return `${Math.round(s / 86400)}d ago`;
 }
 
-// ---------------- DHAN credentials ----------------
-interface Settings {
-  dhanClientId: { value: string | null; source: "saved" | "env" | null };
-  dhanToken: { configured: boolean; masked: string | null; updatedAt: string | null };
-}
-
-function DhanCredentials({ secret, onSaved }: { secret: string; onSaved: () => void }) {
-  const [s, setS] = useState<Settings | null>(null);
-  const [clientId, setClientId] = useState("");
-  const [token, setToken] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState<{ kind: "ok" | "err" | "warn"; text: string } | null>(null);
-  const [confirm, setConfirm] = useState(false);
-
-  const load = useCallback(() => {
-    api<Settings>("/api/admin/settings", secret)
-      .then((j) => {
-        setS(j);
-        setClientId(j.dhanClientId.value ?? "");
-      })
-      .catch((e) => setMsg({ kind: "err", text: e.message }));
-  }, [secret]);
-  useEffect(load, [load]);
-
-  const idChanged = !!s?.dhanClientId.value && clientId.trim() !== s.dhanClientId.value;
-  async function save(force = false) {
-    if (idChanged && !token.trim() && !force) {
-      setConfirm(true);
-      return;
-    }
-    setBusy(true);
-    setMsg(null);
-    setConfirm(false);
-    try {
-      await api("/api/admin/settings", secret, { method: "POST", body: JSON.stringify({ clientId, token }) });
-      setToken("");
-      setMsg({ kind: "ok", text: "DHAN settings saved." });
-      load();
-      onSaved();
-    } catch (e) {
-      setMsg({ kind: "err", text: e instanceof Error ? e.message : "Failed to save DHAN settings" });
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  const tokenAge = s?.dhanToken.updatedAt ? Date.now() - Date.parse(s.dhanToken.updatedAt) : null;
-  return (
-    <Card title="DHAN credentials">
-      <p className="text-sm text-muted-foreground">
-        {s
-          ? s.dhanToken.configured
-            ? `Token configured${s.dhanToken.updatedAt ? ` — last updated ${rel(s.dhanToken.updatedAt)}` : " (from environment)"}. DHAN tokens expire every ~24h.`
-            : "No access token saved yet. Generate one in Dhan (web.dhan.co › My Profile › DhanHQ Trading APIs) and paste it below."
-          : "Loading status..."}
-      </p>
-      {tokenAge != null && tokenAge > 22 * 3600 * 1000 && (
-        <p className="text-sm text-amber-600 dark:text-amber-400">This token is over 22 hours old and has probably expired — paste a fresh one.</p>
-      )}
-      <div className="adm-field">
-        <label htmlFor="dhan-client" className="text-xs font-medium text-muted-foreground">
-          Client ID
-        </label>
-        <input id="dhan-client" className="adm-input" placeholder="DHAN client ID" value={clientId} onChange={(e) => setClientId(e.target.value)} autoComplete="off" />
-        {s?.dhanClientId.source === "env" && <p className="text-xs text-muted-foreground">Using DHAN_CLIENT_ID from environment (not yet saved here).</p>}
-      </div>
-      <div className="adm-field">
-        <label htmlFor="dhan-token" className="text-xs font-medium text-muted-foreground">
-          Access token {s?.dhanToken.masked && <span className="font-mono">(current {s.dhanToken.masked})</span>}
-        </label>
-        <input
-          id="dhan-token"
-          className="adm-input"
-          type="password"
-          placeholder="Paste a new access token"
-          value={token}
-          onChange={(e) => setToken(e.target.value)}
-          autoComplete="off"
-        />
-      </div>
-      {confirm && (
-        <p className="text-sm text-amber-600 dark:text-amber-400">
-          You changed the Client ID without a new token — the existing token was generated for a different account and will likely be rejected. Paste a token
-          generated under the new Client ID, or{" "}
-          <button type="button" className="underline" onClick={() => save(true)}>
-            Save anyway
-          </button>
-          .
-        </p>
-      )}
-      <div>
-        <Btn onClick={() => save()} disabled={busy || (!token.trim() && clientId.trim() === (s?.dhanClientId.value ?? ""))}>
-          {busy ? "Saving..." : "Save"}
-        </Btn>
-      </div>
-      <Msg m={msg} />
-    </Card>
-  );
-}
-
 // ---------------- Live prices ----------------
 interface LiveBody {
   ok: boolean;
@@ -158,7 +59,7 @@ interface LiveBody {
   d?: string;
   fetchedAt?: string;
   quotes?: Record<string, { last: number; prevClose: number | null; open: number | null; high: number | null; low: number | null }>;
-  nifty?: { last: number; prevClose: number | null; high: number | null; low: number | null } | null;
+  nifty?: { last: number; prevClose: number | null; high: number | null; low: number | null; time?: string | null } | null;
 }
 
 function LiveTest({ secret, nonce }: { secret: string; nonce: number }) {
@@ -167,7 +68,7 @@ function LiveTest({ secret, nonce }: { secret: string; nonce: number }) {
   const run = useCallback(async () => {
     setBusy(true);
     try {
-      setRes(await api<LiveBody>("/api/admin/test-dhan", secret, { method: "POST" }));
+      setRes(await api<LiveBody>("/api/admin/test-prices", secret, { method: "POST" }));
     } catch (e) {
       setRes({ ok: false, error: e instanceof Error ? e.message : String(e) });
     } finally {
@@ -184,13 +85,14 @@ function LiveTest({ secret, nonce }: { secret: string; nonce: number }) {
       title="Live share prices"
       action={
         <Btn variant="outline" onClick={run} disabled={busy}>
-          {busy ? "Fetching..." : "Test DHAN connection"}
+          {busy ? "Fetching..." : "Test Yahoo Finance"}
         </Btn>
       }
     >
       <p className="text-sm text-muted-foreground">
-        The dashboard polls DHAN every 30 seconds (shared server cache of 15s) for CAMS, KFINTECH and NIFTY 50. During market hours (09:15–15:30 IST) the
-        analytics use these live prices; live industry equity AUM moves with NIFTY from the latest reported anchor.
+        Prices come from Yahoo Finance (CAMS.NS, KFINTECH.NS, ^NSEI) — no login or token needed. The dashboard polls every 30 seconds (shared server cache
+        of 15s). During market hours (09:15–15:30 IST) the analytics use these live prices; live industry equity AUM moves with NIFTY from the latest reported
+        anchor.
       </p>
       {res && !res.ok && <Msg m={{ kind: "err", text: res.error ?? "Failed" }} />}
       {res?.ok && (
@@ -225,7 +127,9 @@ function LiveTest({ secret, nonce }: { secret: string; nonce: number }) {
             </table>
           </div>
           <p className="text-xs text-muted-foreground">
-            {res.marketOpen ? "Market open" : "Market closed"} · fetched {res.fetchedAt ? new Date(res.fetchedAt).toLocaleTimeString("en-GB", { timeZone: "Asia/Kolkata" }) : ""} IST
+            {res.marketOpen ? "Market open" : "Market closed"} · last trade{" "}
+            {res.nifty?.time ? new Date(res.nifty.time).toLocaleTimeString("en-GB", { timeZone: "Asia/Kolkata" }) : "—"} IST · fetched{" "}
+            {res.fetchedAt ? new Date(res.fetchedAt).toLocaleTimeString("en-GB", { timeZone: "Asia/Kolkata" }) : ""} IST
           </p>
         </>
       )}
@@ -235,7 +139,7 @@ function LiveTest({ secret, nonce }: { secret: string; nonce: number }) {
 
 // ---------------- EOD close ----------------
 interface Status {
-  companies: { key: string; ticker: string; dhan_security_id: string | null; active: boolean; sessions: number; last: { d: string; close: number; source: string; updated_at: string } | null }[];
+  companies: { key: string; ticker: string; yahoo_symbol: string | null; active: boolean; sessions: number; last: { d: string; close: number; source: string; updated_at: string } | null }[];
   aum: { d: string; equity: number; total: number; reported: boolean } | null;
 }
 interface EodRes {
@@ -284,8 +188,8 @@ function EodCard({ secret, onRan }: { secret: string; onRan: () => void }) {
   return (
     <Card title="End-of-day closes">
       <p className="text-sm text-muted-foreground">
-        Runs automatically at <b>16:15 IST, Monday–Friday</b>: pulls the day&apos;s DHAN daily candle (open, high, low, close, volume) for each RTA and NIFTY
-        50, stores it in Supabase, and extends the modelled industry AUM to that day. TTM EPS, sales and share count are held at the last Ace Equity file, so PE
+        Runs automatically at <b>16:15 IST, Monday–Friday</b>: pulls the day&apos;s Yahoo Finance daily candle (open, high, low, close, volume) for each RTA
+        and NIFTY 50, stores it in Supabase, and extends the modelled industry AUM to that day. TTM EPS, sales and share count are held at the last Ace Equity file, so PE
         and Mcap / Sales move with price until the next upload. Ace Equity rows are never overwritten.
       </p>
       {st && (
@@ -294,7 +198,7 @@ function EodCard({ secret, onRan }: { secret: string; onRan: () => void }) {
             <thead>
               <tr>
                 <th>RTA</th>
-                <th>DHAN ID</th>
+                <th>Yahoo symbol</th>
                 <th className="num">Sessions</th>
                 <th>Latest close</th>
                 <th className="num">Close</th>
@@ -308,11 +212,11 @@ function EodCard({ secret, onRan }: { secret: string; onRan: () => void }) {
                     {c.key}
                     {!c.active && <span className="text-xs text-muted-foreground"> (tab off)</span>}
                   </td>
-                  <td className="font-mono">{c.dhan_security_id ?? "—"}</td>
+                  <td className="font-mono">{c.yahoo_symbol ?? "—"}</td>
                   <td className="num">{c.sessions.toLocaleString("en-IN")}</td>
                   <td>{c.last ? fmtLong(c.last.d) : "—"}</td>
                   <td className="num">{c.last ? inr(Number(c.last.close), 2) : "—"}</td>
-                  <td>{c.last?.source === "dhan" ? "DHAN" : c.last ? "Ace Equity" : "—"}</td>
+                  <td>{c.last?.source === "yahoo" ? "Yahoo Finance" : c.last ? "Ace Equity" : "—"}</td>
                 </tr>
               ))}
               {st.aum && (
@@ -501,7 +405,6 @@ export default function AdminPanel() {
         </Btn>
       </div>
       <OpsLog secret={secret} nonce={nonce} />
-      <DhanCredentials secret={secret} onSaved={() => setNonce((n) => n + 1)} />
       <LiveTest secret={secret} nonce={nonce} />
       <EodCard secret={secret} onRan={() => setNonce((n) => n + 1)} />
     </div>

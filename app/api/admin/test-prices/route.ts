@@ -10,6 +10,6 @@ export async function POST(req: Request) {
   if (denied) return denied;
   const res = await live();
   const body = await res.json();
-  await logOp("dhan", body.ok ? "ok" : "error", body.ok ? "Live quote test succeeded" : `Live quote test failed: ${body.error}`);
+  await logOp("prices", body.ok ? "ok" : "error", body.ok ? "Yahoo Finance quote test succeeded" : `Yahoo Finance quote test failed: ${body.error}`);
   return NextResponse.json(body);
 }
