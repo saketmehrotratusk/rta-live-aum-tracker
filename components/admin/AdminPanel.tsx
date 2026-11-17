@@ -39,7 +39,7 @@ function Btn({ children, variant = "primary", ...p }: React.ButtonHTMLAttributes
 
 function Msg({ m }: { m: { kind: "ok" | "err" | "warn"; text: string } | null }) {
   if (!m) return null;
-  const cls = m.kind === "ok" ? "text-emerald-600 dark:text-emerald-400" : m.kind === "warn" ? "text-amber-600 dark:text-amber-400" : "text-sm text-destructive";
+  const cls = m.kind === "ok" ? "text-emerald-600" : m.kind === "warn" ? "text-amber-600" : "text-sm text-destructive";
   return <p className={`text-sm ${cls}`}>{m.text}</p>;
 }
 
@@ -116,7 +116,7 @@ function LiveTest({ secret, nonce }: { secret: string; nonce: number }) {
                       <td className="font-medium">{k}</td>
                       <td className="num">{inr(q.last, 2)}</td>
                       <td className="num">{inr(q.prevClose, 2)}</td>
-                      <td className={`num ${chg == null ? "" : chg >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-red-600 dark:text-red-400"}`}>
+                      <td className={`num ${chg == null ? "" : chg >= 0 ? "text-emerald-600" : "text-red-600"}`}>
                         {chg == null ? "—" : `${(chg * 100).toFixed(2)}%`}
                       </td>
                       <td className="num">{q.low && q.high ? `${inr(q.low, 2)} – ${inr(q.high, 2)}` : "—"}</td>

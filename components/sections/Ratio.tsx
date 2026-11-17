@@ -10,7 +10,7 @@ export default function Ratio({ fit, s, ticker, basisUnit, priceNote = "close" }
   const [showPrice, setShowPrice] = useState(false);
   const gap = fit.priceNow / fit.ratioFair - 1;
   const ma = `AUM MA${s.ma}`;
-  const zCls = fit.ratioZ < 0 ? "text-emerald-600 dark:text-emerald-400" : "text-red-600 dark:text-red-400";
+  const zCls = fit.ratioZ < 0 ? "text-emerald-600" : "text-red-600";
   const btnOn = "rounded-md bg-foreground px-2 py-1 text-xs text-background";
   const btnOff = "rounded-md border px-2 py-1 text-xs text-muted-foreground hover:text-foreground";
 
@@ -23,7 +23,7 @@ export default function Ratio({ fit, s, ticker, basisUnit, priceNote = "close" }
             <div className="flex flex-wrap items-baseline gap-3">
               <span className="font-mono text-2xl font-semibold tabular-nums">₹{inr(fit.priceNow, 2)}</span>
               <span className="text-xs text-muted-foreground">vs mean-ratio value</span>
-              <span className="font-mono text-2xl font-semibold tabular-nums text-blue-600 dark:text-blue-400">₹{inr(fit.ratioFair, 2)}</span>
+              <span className="font-mono text-2xl font-semibold tabular-nums text-blue-600">₹{inr(fit.ratioFair, 2)}</span>
             </div>
             <p className="text-sm text-muted-foreground">
               Price is <GapWord gap={gap} /> the mean-ratio value. Today&apos;s ratio {fit.ratioNow.toFixed(6)} is {signed(fit.ratioZ)} SD from its{" "}

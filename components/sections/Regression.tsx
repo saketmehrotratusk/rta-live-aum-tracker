@@ -6,17 +6,17 @@ import { FitTiles, GapWord, SD_STEPS, SdLevels } from "../ui";
 
 function Check({ ok, title, sub }: { ok: boolean; title: string; sub: string }) {
   const box = ok
-    ? "rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs dark:border-emerald-900 dark:bg-emerald-950/40"
-    : "rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs dark:border-amber-900 dark:bg-amber-950/40";
+    ? "rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs"
+    : "rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs";
   return (
     <div className={box}>
       {ok ? (
-        <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="lucide lucide-circle-check mb-1 size-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true">
+        <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="lucide lucide-circle-check mb-1 size-3.5 text-emerald-600" aria-hidden="true">
           <circle cx="12" cy="12" r="10" />
           <path d="m9 12 2 2 4-4" />
         </svg>
       ) : (
-        <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="lucide lucide-triangle-alert mb-1 size-3.5 text-amber-600 dark:text-amber-400" aria-hidden="true">
+        <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="lucide lucide-triangle-alert mb-1 size-3.5 text-amber-600" aria-hidden="true">
           <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3" />
           <path d="M12 9v4" />
           <path d="M12 17h.01" />
@@ -44,11 +44,11 @@ export default function Regression({ fit, s, ticker, modelledN, priceNote = "clo
               <div className="flex flex-wrap items-baseline gap-3">
                 <span className="font-mono text-2xl font-semibold tabular-nums">₹{inr(fit.priceNow, 2)}</span>
                 <span className="text-xs text-muted-foreground">vs fair value</span>
-                <span className="font-mono text-2xl font-semibold tabular-nums text-blue-600 dark:text-blue-400">₹{inr(fit.modelNow, 2)}</span>
+                <span className="font-mono text-2xl font-semibold tabular-nums text-blue-600">₹{inr(fit.modelNow, 2)}</span>
               </div>
               <p className="text-sm text-muted-foreground">
                 Price is <GapWord gap={gap} /> the model. The model{" "}
-                <span className={`font-semibold ${loses ? "text-red-600 dark:text-red-400" : "text-emerald-600 dark:text-emerald-400"}`}>
+                <span className={`font-semibold ${loses ? "text-red-600" : "text-emerald-600"}`}>
                   {loses ? "loses to" : "beats"}
                 </span>{" "}
                 “price unchanged” out of sample ({(fit.holdoutModelErr * 100).toFixed(1)}% vs {(fit.holdoutNaiveErr * 100).toFixed(1)}% error)
@@ -62,7 +62,7 @@ export default function Regression({ fit, s, ticker, modelledN, priceNote = "clo
                 {fmtLong(fit.end)}
               </div>
               {modelledN > 0 && (
-                <p className="text-[11px] text-amber-600 dark:text-amber-400">
+                <p className="text-[11px] text-amber-600">
                   {modelledN} of {fit.n} sessions use modelled daily AUM — only month-end values are actual.
                 </p>
               )}

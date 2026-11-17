@@ -169,7 +169,7 @@ export function FitTiles({ fit }: { fit: Fit }) {
 export function GapWord({ gap }: { gap: number }) {
   const below = gap < 0;
   return (
-    <span className={`font-semibold ${below ? "text-emerald-600 dark:text-emerald-400" : "text-red-600 dark:text-red-400"}`}>
+    <span className={`font-semibold ${below ? "text-emerald-600" : "text-red-600"}`}>
       {Math.abs(gap * 100).toFixed(2)}% {below ? "below" : "above"}
     </span>
   );
