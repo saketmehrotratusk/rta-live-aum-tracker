@@ -162,3 +162,10 @@ body {
 .aa .aa-debt-msg { font-size: 11px; color: var(--pl-chg-pos); max-width: 16rem; line-height: 1.25; }
 .aa .aa-debt-msg.is-err { color: var(--pl-chg-neg); }
 .aa .aa-aumctl { margin-left: auto; display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
+
+/* Valuation Save control inside the red band */
+.aa .vm-savebar { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; text-transform: none; letter-spacing: 0.02em; }
+.aa .vm-savenote { font-size: 11px; font-weight: 400; opacity: 0.85; }
+.aa .vm-savebtn { all: unset; cursor: pointer; background: #fff; color: var(--pl-color-primary); font: 700 11px/1 var(--pl-font-condensed); letter-spacing: 0.06em; text-transform: uppercase; padding: 5px 12px; }
+.aa .vm-savebtn:disabled { opacity: 0.45; cursor: default; }
+.aa .vm-savebtn:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }

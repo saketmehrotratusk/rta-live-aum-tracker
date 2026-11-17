@@ -5,6 +5,7 @@ import aumInputs from "@/data/aum_inputs.json";
 import { buildAumDaily } from "./aumModel";
 import type { AumRow, Dataset } from "./data";
 import { BUILTIN_VIEW, parseView, type SavedView } from "./view";
+import { DEFAULT_VALUATION, parseValuation, type SavedValuation } from "./valuation";
 
 const toAumRow = (r: {
   d: string;
@@ -144,4 +145,16 @@ export async function loadDefaultView(): Promise<SavedView> {
   const v = parseView(data?.value);
   const at = (data?.value as { savedAt?: unknown } | undefined)?.savedAt;
   return v ? { ...v, savedAt: typeof at === "string" ? at : null } : { ...BUILTIN_VIEW, savedAt: null };
+}
+
+/** Saved Valuation Model inputs for an RTA (shared Save); built-in defaults if unset or invalid. */
+export async function loadValuation(companyKey = "CAMS"): Promise<SavedValuation> {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+  if (!url || !key) return { ...DEFAULT_VALUATION, savedAt: null };
+  const sb = createClient(url, key, { auth: { persistSession: false } });
+  const { data } = await sb.from("app_settings").select("value").eq("key", `valuation.${companyKey}`).maybeSingle();
+  const v = parseValuation(data?.value);
+  const at = (data?.value as { savedAt?: unknown } | undefined)?.savedAt;
+  return v ? { ...v, savedAt: typeof at === "string" ? at : null } : { ...DEFAULT_VALUATION, savedAt: null };
 }

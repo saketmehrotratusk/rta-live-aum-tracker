@@ -1,38 +1,19 @@
 "use client";
-import { useMemo } from "react";
+import { useEffect, useMemo, useState, type SetStateAction } from "react";
 import type { Dataset, Joined } from "@/lib/data";
 import { computeFit } from "@/lib/fit";
-import { usePersisted } from "@/lib/persist";
+import { sameValuation, type SavedValuation, type Trio, type ValInputs, type ValMethods, type ValuationConfig, type ValWeights } from "@/lib/valuation";
 import { fmtShort, inr, mean, rangeStart, sd, type Range } from "@/lib/stats";
 import { BAND_COLORS, BandChart } from "../charts";
 import { Band, Chg, RangeButtons, Seg } from "../ui";
 
-type Trio = [number | null, number | null, number | null];
-interface Inputs {
-  pat: number | null;
-  rev: number | null;
-  shares: number | null;
-  pe: Trio;
-  ps: Trio;
-  d27: number;
-  d26: number;
-}
-interface Weights {
-  ratio: number;
-  fit: number;
-  pe: number;
-  ps: number;
-}
-interface MethodSettings {
-  ratioRange: Range;
-  ratioMa: number;
-  ratioToday: number;
-  fitRange: Range;
-  fitMa: number;
-  fitToday: number;
-}
+type Inputs = ValInputs;
+type Weights = ValWeights;
+type MethodSettings = ValMethods;
 
 const WEIGHT_OPTS = Array.from({ length: 21 }, (_, i) => i * 5);
+const apply = <T,>(v: SetStateAction<T>, prev: T): T => (typeof v === "function" ? (v as (p: T) => T)(prev) : v);
+
 const TODAY_OPTS = [
   { v: 0, l: "Last close (0D)" },
   { v: 5, l: "5D avg" },
@@ -54,43 +35,73 @@ function num(v: string): number | null {
   return v.trim() === "" || !isFinite(n) ? null : n;
 }
 
-export default function Valuation({ ds, all, basisUnit }: { ds: Dataset; all: Joined[]; basisUnit: string }) {
+export default function Valuation({
+  ds,
+  all,
+  basisUnit,
+  cfg,
+  setCfg,
+  saved,
+  onSaved,
+}: {
+  ds: Dataset;
+  all: Joined[];
+  basisUnit: string;
+  cfg: ValuationConfig;
+  setCfg: (f: (c: ValuationConfig) => ValuationConfig) => void;
+  saved: SavedValuation;
+  onSaved: (v: SavedValuation) => void;
+}) {
   const last = ds.prices[ds.prices.length - 1];
   const cmp = last.c;
   const ttmShares = last.mcap / last.c; // ₹ Cr ÷ ₹ → crore shares
   const ttmPat = last.pe ? last.mcap / last.pe : null;
   const ttmRev = last.ps ? last.mcap / last.ps : null;
 
-  const [bandRange, setBandRange] = usePersisted<Range>("val.bandRange", "3Y");
+  const bandRange = cfg.bandRange;
+  const setBandRange = (r: Range) => setCfg((c) => ({ ...c, bandRange: r }));
+  const inp = cfg.inputs;
+  const setInp = (v: SetStateAction<Inputs>) => setCfg((c) => ({ ...c, inputs: apply(v, c.inputs) }));
+  const w = cfg.weights;
+  const setW = (v: SetStateAction<Weights>) => setCfg((c) => ({ ...c, weights: apply(v, c.weights) }));
+  const ms = cfg.methods;
+  const setMs = (v: SetStateAction<MethodSettings>) => setCfg((c) => ({ ...c, methods: apply(v, c.methods) }));
+  const dirty = !sameValuation(cfg, saved);
+  const [saving, setSaving] = useState(false);
+  const [saveMsg, setSaveMsg] = useState<string | null>(null);
+  const cfgKey = JSON.stringify(cfg);
+  useEffect(() => setSaveMsg(null), [cfgKey]);
+  async function save() {
+    setSaving(true);
+    setSaveMsg(null);
+    try {
+      const r = await fetch("/api/valuation", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ company: ds.company.key, config: cfg }) });
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.error ?? "Save failed");
+      onSaved(j as SavedValuation);
+      setSaveMsg("Saved for everyone");
+    } catch (e) {
+      setSaveMsg(e instanceof Error ? e.message : "Save failed");
+    } finally {
+      setSaving(false);
+    }
+  }
+  const savedAtTxt = saved.savedAt
+    ? new Date(saved.savedAt).toLocaleString("en-GB", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })
+    : null;
   const peBand = useMemo(() => bandStats(ds, "pe", bandRange), [ds, bandRange]);
   const psBand = useMemo(() => bandStats(ds, "ps", bandRange), [ds, bandRange]);
   const pe3 = useMemo(() => bandStats(ds, "pe", "3Y"), [ds]);
   const ps3 = useMemo(() => bandStats(ds, "ps", "3Y"), [ds]);
 
   // Placeholder FY28E = TTM grown 15% a year for two years, until real estimates are typed in.
-  const [inp, setInp] = usePersisted<Inputs>("val.inputs", {
-    pat: null,
-    rev: null,
-    shares: null,
-    pe: [null, null, null],
-    ps: [null, null, null],
-    d27: 20,
-    d26: 10,
-  });
-  const [w, setW] = usePersisted<Weights>("val.weights", { ratio: 30, fit: 15, pe: 50, ps: 5 });
-  const [ms, setMs] = usePersisted<MethodSettings>("val.methods", {
-    ratioRange: "3Y",
-    ratioMa: 10,
-    ratioToday: 0,
-    fitRange: "3Y",
-    fitMa: 10,
-    fitToday: 0,
-  });
-
   const patDef = ttmPat ? Math.round(ttmPat * 1.15 ** 2) : null;
   const revDef = ttmRev ? Math.round(ttmRev * 1.15 ** 2) : null;
-  const pat = inp.pat ?? patDef;
-  const rev = inp.rev ?? revDef;
+  // Bear / Bull follow Base unless typed
+  const patBase = inp.pat[1] ?? patDef;
+  const revBase = inp.rev[1] ?? revDef;
+  const patArr = [inp.pat[0] ?? patBase, patBase, inp.pat[2] ?? patBase];
+  const revArr = [inp.rev[0] ?? revBase, revBase, inp.rev[2] ?? revBase];
   const shares = inp.shares ?? Number(ttmShares.toFixed(2));
   const peBandDef: [number, number, number] = [pe3.m - pe3.s, pe3.m, pe3.m + pe3.s];
   const psBandDef: [number, number, number] = [ps3.m - ps3.s, ps3.m, ps3.m + ps3.s];
@@ -101,10 +112,10 @@ export default function Valuation({ ds, all, basisUnit }: { ds: Dataset; all: Jo
     return { t27, now: t27 / (1 + inp.d26 / 100) };
   };
 
-  const eps = pat && shares ? pat / shares : null;
-  const rps = rev && shares ? rev / shares : null;
-  const peT = peX.map((x) => (eps ? eps * x : null));
-  const psT = psX.map((x) => (rps ? rps * x : null));
+  const eps = patArr.map((p) => (p && shares ? p / shares : null));
+  const rps = revArr.map((r) => (r && shares ? r / shares : null));
+  const peT = peX.map((x, i) => (eps[i] ? eps[i]! * x : null));
+  const psT = psX.map((x, i) => (rps[i] ? rps[i]! * x : null));
 
   // Ratio and best-fit methods
   const aums = all.map((r) => r.aum);
@@ -146,7 +157,7 @@ export default function Valuation({ ds, all, basisUnit }: { ds: Dataset; all: Jo
     return wt ? sum / wt : null;
   });
 
-  const setTrio = (k: "pe" | "ps", i: number, v: string) =>
+  const setTrio = (k: "pe" | "ps" | "pat" | "rev", i: number, v: string) =>
     setInp((p) => {
       const t = [...p[k]] as Trio;
       t[i] = num(v);
@@ -189,9 +200,9 @@ export default function Valuation({ ds, all, basisUnit }: { ds: Dataset; all: Jo
           {rowsTop.map(([l, a, b, c]) => (
             <tr key={l}>
               <th scope="row">{l}</th>
-              <td>{a}</td>
-              {typeof b === "string" || typeof b === "number" ? <td>{b}</td> : <td className="vs-in">{b}</td>}
-              <td>{c}</td>
+              {[a, b, c].map((cell, i) =>
+                typeof cell === "string" || typeof cell === "number" ? <td key={i}>{cell}</td> : <td key={i} className="vs-in">{cell}</td>,
+              )}
             </tr>
           ))}
           <tr className="vs-mult">
@@ -260,7 +271,18 @@ export default function Valuation({ ds, all, basisUnit }: { ds: Dataset; all: Jo
     </div>
   );
 
-  const baseInput = (key: "pat" | "rev" | "shares", label: string, val: number | null) => (
+  const trioInput = (k: "pat" | "rev", i: number, label: string, follow: number | null) => (
+    <input
+      className={`vm-in ${i !== 1 && inp[k][i] == null ? "is-band" : ""}`}
+      inputMode="decimal"
+      aria-label={`${label} ${["bear", "base", "bull"][i]}`}
+      placeholder={follow == null ? "—" : String(Math.round(follow))}
+      value={inp[k][i] ?? (i === 1 && follow != null ? Math.round(follow) : "")}
+      onChange={(e) => setTrio(k, i, e.target.value)}
+    />
+  );
+
+  const baseInput = (key: "shares", label: string, val: number | null) => (
     <input
       className="vm-in"
       inputMode="decimal"
@@ -325,7 +347,14 @@ export default function Valuation({ ds, all, basisUnit }: { ds: Dataset; all: Jo
   return (
     <>
       <section className="pl-panel vm" aria-label="Valuation FY28E" style={{ marginBottom: 16 }}>
-        <Band title="Valuation · FY28E" unit="Bear / Base / Bull · income ₹ Cr · targets ₹ per share" />
+        <Band title="Valuation · FY28E" unit="Bear / Base / Bull · income ₹ Cr · targets ₹ per share">
+          <span className="vm-savebar">
+            <span className="vm-savenote">{saveMsg ?? (dirty ? "Unsaved changes" : savedAtTxt ? `Saved for everyone · ${savedAtTxt}` : "Default inputs")}</span>
+            <button type="button" className="vm-savebtn" disabled={!dirty || saving} onClick={save}>
+              {saving ? "Saving..." : "Save"}
+            </button>
+          </span>
+        </Band>
         <div className="vs-grid">
           {MethodTable({
             caption: (
@@ -334,9 +363,9 @@ export default function Valuation({ ds, all, basisUnit }: { ds: Dataset; all: Jo
               </>
             ),
             rowsTop: [
-              ["PAT FY28E (₹ Cr)", inr(pat), baseInput("pat", "PAT FY28E (₹ Cr)", patDef), inr(pat)],
+              ["PAT FY28E (₹ Cr)", trioInput("pat", 0, "PAT FY28E", patBase), trioInput("pat", 1, "PAT FY28E", patDef), trioInput("pat", 2, "PAT FY28E", patBase)],
               ["Shares (Cr)", shares.toFixed(2), baseInput("shares", "Shares (Cr)", shares), shares.toFixed(2)],
-              ["EPS FY28E (₹)", eps?.toFixed(1) ?? "—", eps?.toFixed(1) ?? "—", eps?.toFixed(1) ?? "—"],
+              ["EPS FY28E (₹)", eps[0]?.toFixed(1) ?? "—", eps[1]?.toFixed(1) ?? "—", eps[2]?.toFixed(1) ?? "—"],
             ],
             multLabel: "PE (x)",
             k: "pe",
@@ -350,9 +379,9 @@ export default function Valuation({ ds, all, basisUnit }: { ds: Dataset; all: Jo
               </>
             ),
             rowsTop: [
-              ["Revenue FY28E (₹ Cr)", inr(rev), baseInput("rev", "Revenue FY28E (₹ Cr)", revDef), inr(rev)],
+              ["Revenue FY28E (₹ Cr)", trioInput("rev", 0, "Revenue FY28E", revBase), trioInput("rev", 1, "Revenue FY28E", revDef), trioInput("rev", 2, "Revenue FY28E", revBase)],
               ["Shares (Cr)", shares.toFixed(2), baseInput("shares", "Shares (Cr)", shares), shares.toFixed(2)],
-              ["Revenue / share FY28E (₹)", rps?.toFixed(1) ?? "—", rps?.toFixed(1) ?? "—", rps?.toFixed(1) ?? "—"],
+              ["Revenue / share FY28E (₹)", rps[0]?.toFixed(1) ?? "—", rps[1]?.toFixed(1) ?? "—", rps[2]?.toFixed(1) ?? "—"],
             ],
             multLabel: "Mcap / Sales (x)",
             k: "ps",
@@ -361,9 +390,11 @@ export default function Valuation({ ds, all, basisUnit }: { ds: Dataset; all: Jo
           })}
         </div>
         <p className="aa-note" style={{ padding: "0px 12px 12px" }}>
-          Blue cells save straight away (in this browser for the preview). PAT and revenue default to a placeholder of TTM × 1.15² (TTM PAT ₹{inr(ttmPat)} Cr,
-          TTM revenue ₹{inr(ttmRev)} Cr from the Ace Equity multiples) until you type your FY28E estimates. Grey PE and Mcap / Sales multiples are the
-          chart&apos;s 3Y −1 SD / Mean / +1 SD; type to override, clear to go back to the band. Upsides use the last close.
+          Every white cell is editable: PAT, revenue and shares, the PE and Mcap / Sales multiples, and the discount rates (plus the weights and settings in
+          the Target Price table below). Edits apply to your screen straight away; <b>Save</b> stores them for everyone. Blank Bear / Bull PAT and revenue
+          follow Base. Base PAT and revenue default to TTM × 1.15² (TTM PAT ₹{inr(ttmPat)} Cr, TTM revenue ₹{inr(ttmRev)} Cr from the Ace Equity
+          multiples) until typed. Grey PE and Mcap / Sales multiples are the chart&apos;s 3Y −1 SD / Mean / +1 SD; type to override, clear to go back to the
+          band. Upsides use the last close.
         </p>
       </section>
 

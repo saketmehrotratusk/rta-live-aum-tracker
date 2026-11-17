@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { BASES, BASIS_LABEL, BASIS_UNIT, joined, type Basis, type Dataset } from "@/lib/data";
 import { computeFit, type FitSettings } from "@/lib/fit";
 import { describeView, sameView, type DashboardView, type SavedView, type Section } from "@/lib/view";
+import type { SavedValuation, ValuationConfig } from "@/lib/valuation";
 import { fmtDow, inr } from "@/lib/stats";
 import AumSummary from "./sections/AumSummary";
 import Predictor from "./sections/Predictor";
@@ -55,7 +56,7 @@ const RTAS = [
   { key: "KFINTECH", ready: false },
 ];
 
-export default function RtaAnalytics({ ds: stored, defaultView }: { ds: Dataset; defaultView: SavedView }) {
+export default function RtaAnalytics({ ds: stored, defaultView, valuation }: { ds: Dataset; defaultView: SavedView; valuation: SavedValuation }) {
   const live = useLive();
   const { ds, isLive } = useMemo(() => withLive(stored, live), [stored, live]);
   // Every visitor starts from the shared default view; Save makes the current view the default for everyone.
@@ -64,6 +65,10 @@ export default function RtaAnalytics({ ds: stored, defaultView }: { ds: Dataset;
   const [basis, setBasis] = useState<Basis>(defaultView.basis);
   const [s, setFitS] = useState<FitSettings>(defaultView.fit);
   const [rail, setRail] = useState(false);
+  // Valuation Model inputs: shared saved copy + this screen's working copy (kept across section switches)
+  const [valSaved, setValSaved] = useState<SavedValuation>(valuation);
+  const [valCfg, setValCfgState] = useState<ValuationConfig>(valuation);
+  const setValCfg = (f: (c: ValuationConfig) => ValuationConfig) => setValCfgState((c) => f(c));
   const setFit = (p: Partial<FitSettings>) => setFitS({ ...s, ...p });
   const current: DashboardView = { basis, section, fit: s };
   const dirty = !sameView(current, saved);
@@ -237,7 +242,20 @@ export default function RtaAnalytics({ ds: stored, defaultView }: { ds: Dataset;
             {section === "ratio" && fit && <Ratio fit={fit} s={s} ticker={ds.company.ticker} basisUnit={BASIS_UNIT[basis]} priceNote={priceNote} />}
             {section === "regression" && fit && <Regression fit={fit} s={s} ticker={ds.company.ticker} modelledN={modelledN} priceNote={priceNote} />}
             {section === "predictor" && <Predictor all={all} s={s} basisUnit={BASIS_UNIT[basis]} />}
-            {section === "valuation" && <Valuation ds={ds} all={all} basisUnit={BASIS_UNIT[basis]} />}
+            {section === "valuation" && (
+              <Valuation
+                ds={ds}
+                all={all}
+                basisUnit={BASIS_UNIT[basis]}
+                cfg={valCfg}
+                setCfg={setValCfg}
+                saved={valSaved}
+                onSaved={(v) => {
+                  setValSaved(v);
+                  setValCfgState(v);
+                }}
+              />
+            )}
             {(section === "ratio" || section === "regression") && !fit && <p className="aa-note">Not enough sessions in this range to fit.</p>}
           </div>
         </div>
