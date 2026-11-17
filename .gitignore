@@ -1,0 +1,15 @@
+node_modules
+.next
+out
+.vercel
+.env*
+!.env.example
+*.tsbuildinfo
+next-env.d.ts
+.DS_Store
+
+# source workbooks and Excel lock files stay local
+*.xlsx
+*.xls
+~$*
+.claude/

@@ -1,0 +1,97 @@
+/* Page shell around the analytics panel, matching the AMC tracker's dark header and tab card. */
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-geist-sans), Arial, sans-serif;
+}
+.rta-header {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 44px;
+  padding: 0 18px;
+  background: var(--background);
+  border-bottom: 1px solid var(--border);
+}
+.rta-brand {
+  font-weight: 600;
+  font-size: 15px;
+  letter-spacing: -0.01em;
+}
+.rta-asof {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 3px 12px;
+  font-size: 11px;
+  color: var(--muted-foreground);
+  letter-spacing: 0.04em;
+}
+.rta-asof b {
+  color: var(--foreground);
+  font-weight: 500;
+  letter-spacing: 0;
+}
+.rta-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #9ca3af;
+}
+.rta-main {
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.rta-tabs-card {
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--card);
+  padding: 10px 14px 0;
+}
+.rta-tabs {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid var(--border);
+}
+.rta-tab {
+  background: none;
+  border: 0;
+  color: var(--muted-foreground);
+  font-size: 13px;
+  padding: 8px 6px 10px;
+  cursor: pointer;
+}
+.rta-tab.is-active {
+  color: var(--foreground);
+  box-shadow: inset 0 -2px 0 var(--foreground);
+}
+.rta-panel {
+  border-radius: 14px;
+  overflow: hidden;
+}
+
+/* Equity / Total switch in the strip, in the analytics panel's ledger style. */
+.aa .aa-basis-btn {
+  all: unset;
+  cursor: pointer;
+  padding: 3px 10px;
+  font: 700 11px/1.4 var(--pl-font-condensed);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--pl-color-text-muted);
+}
+.aa .aa-basis-btn[data-on] {
+  background: var(--pl-color-primary);
+  color: var(--pl-on-dark);
+}
+.aa .aa-basis-btn:focus-visible {
+  outline: 2px solid var(--pl-color-primary);
+  outline-offset: 1px;
+}
