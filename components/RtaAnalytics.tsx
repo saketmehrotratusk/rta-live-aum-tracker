@@ -89,7 +89,7 @@ export default function RtaAnalytics({ ds: stored }: { ds: Dataset }) {
   const lastAum = ds.aum[ds.aum.length - 1][basis];
   const savedNote = saved
     ? `On the saved settings (${saved.s.range} · ${saved.s.ma}D · ${saved.s.corr}) · saved ${saved.at}`
-    : `On the default settings (${DEFAULT_FIT.range} · ${DEFAULT_FIT.ma}D · monthly % chg)`;
+    : `On the default settings (${DEFAULT_FIT.range} · ${DEFAULT_FIT.ma}D · daily % chg)`;
 
   const showFitBar = section === "ratio" || section === "regression";
 

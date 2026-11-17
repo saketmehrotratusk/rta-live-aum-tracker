@@ -122,7 +122,7 @@ export function FitBar({
       )}
       <span
         className="flex items-center gap-1.5 text-xs text-muted-foreground"
-        title="What the correlation tiles measure. Levels: raw price vs AUM (trend-driven). Daily % chg: day-to-day moves. Monthly % chg: month-end close vs month-end AUM, month on month — only month-ends are actual AUM, so this is the cleanest read."
+        title="What the correlation tiles measure. Levels: price vs AUM moving average (trend-driven). Daily % chg: day-to-day % change of the n-day average price vs the n-day average AUM (n = Moving avg days)."
       >
         Correlation
         <Toggle label="Correlation basis" value={s.corr} onChange={(v) => set({ corr: v as CorrMode })} options={CORR_MODES.map((m) => ({ v: m.v, l: m.l }))} />
@@ -136,7 +136,7 @@ export function FitBar({
   );
 }
 
-const MODE_NOTE: Record<CorrMode, string> = { levels: "levels", daily: "daily % chg", monthly: "monthly % chg" };
+const MODE_NOTE: Record<CorrMode, string> = { levels: "levels", daily: "daily % chg" };
 
 export function FitTiles({ fit, mode }: { fit: Fit; mode: CorrMode }) {
   const st = strength(fit.r);
@@ -154,7 +154,7 @@ export function FitTiles({ fit, mode }: { fit: Fit; mode: CorrMode }) {
             </div>
             <div className="aa-fit-s">
               <span className={`aa-fit-badge ${st.cls}`}>{st.label}</span>{" "}
-              {MODE_NOTE[mode]} · {fit.corrN} {mode === "monthly" ? "months" : mode === "daily" ? "daily changes" : "sessions"}
+              {MODE_NOTE[mode]}{mode === "daily" ? `, ${fit.ma}D avg of both` : ""} · {fit.corrN} {mode === "daily" ? "days" : "sessions"}
             </div>
           </div>
           <div className="aa-fit-tile">
