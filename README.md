@@ -30,5 +30,18 @@ npm install
 npm run dev                  # http://localhost:3100
 ```
 
+## Live prices (DHAN) and Admin
+- `/admin` (header link) unlocks with `ADMIN_SECRET`. Cards: Agent Ops (run log), DHAN credentials, Live share prices (connection test), End-of-day closes.
+- DHAN client ID and access token are saved from the Admin page into Supabase `app_secrets` (server-only). This project uses its own DHAN account, separate from the AMC tracker. Tokens expire every ~24h.
+- `/api/live` returns CAMS, KFINTECH and NIFTY 50 quotes (cached 15s). The dashboard polls it every 30s; in market hours the analytics run on the live price, with industry equity AUM moved by NIFTY from the latest anchor.
+- EOD: Vercel Cron calls `/api/cron/eod` at 16:15 IST Mon–Fri (`vercel.json`). It stores DHAN daily candles in `daily_prices` (`source = 'dhan'`), extends `industry_aum_daily`, and logs to `ops_log`. TTM EPS, sales and shares are held at the last Ace Equity row. Ace Equity rows are never overwritten. "Store closes now" on the Admin page backfills missed days (up to 30).
+- DHAN security IDs: CAMS 342, KFINTECH 13359 (NSE_EQ), NIFTY 50 13 (IDX_I) — stored in `companies`.
+
 ## Vercel env vars
-`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`
+| Name | Notes |
+|---|---|
+| `NEXT_PUBLIC_SUPABASE_URL` | Supabase project URL |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | public read key |
+| `SUPABASE_SECRET_KEY` | server-only; secrets, ops log and EOD writes |
+| `ADMIN_SECRET` | unlocks `/admin` |
+| `CRON_SECRET` | Vercel Cron sends it to `/api/cron/eod` |

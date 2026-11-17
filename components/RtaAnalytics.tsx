@@ -10,6 +10,8 @@ import Ratio from "./sections/Ratio";
 import Regression from "./sections/Regression";
 import Valuation from "./sections/Valuation";
 import { FitBar } from "./ui";
+import { useLive } from "@/lib/useLive";
+import { withLive } from "@/lib/live";
 
 type Section = "summary" | "predictor" | "ratio" | "regression" | "valuation";
 
@@ -54,7 +56,9 @@ const RTAS = [
   { key: "KFINTECH", ready: false },
 ];
 
-export default function RtaAnalytics({ ds }: { ds: Dataset }) {
+export default function RtaAnalytics({ ds: stored }: { ds: Dataset }) {
+  const live = useLive();
+  const { ds, isLive } = useMemo(() => withLive(stored, live), [stored, live]);
   const [section, setSection] = usePersisted<Section>("section", "summary");
   const [basis, setBasis] = usePersisted<Basis>("basis", "eq");
   const [rail, setRail] = useState(false);
@@ -76,6 +80,7 @@ export default function RtaAnalytics({ ds }: { ds: Dataset }) {
   const last = prices[prices.length - 1];
   const prev = prices[prices.length - 2];
   const dayChg = last.c / prev.c - 1;
+  const priceNote = isLive ? "live" : "close";
   const lastAum = ds.aum[ds.aum.length - 1][basis];
   const savedNote = saved
     ? `On the saved settings (${saved.s.range} · ${saved.s.ma}D) · saved ${saved.at}`
@@ -130,12 +135,14 @@ export default function RtaAnalytics({ ds }: { ds: Dataset }) {
           <span className="aa-chip">
             <span className="aa-chip-key">INDUSTRY</span>
             <span className="aa-chip-val">₹{inr(lastAum)} Cr</span>
-            <span className="aa-chip-note">{fmtDow(ds.asOf)} · modelled</span>
+            <span className="aa-chip-note">
+              {fmtDow(last.d)} · {isLive ? "live, NIFTY-linked" : "modelled"}
+            </span>
           </span>
           <span className="aa-chip">
             <span className="aa-chip-key">{ds.company.ticker}</span>
             <span className="aa-chip-val">₹{inr(last.c, 2)}</span>
-            <span className="aa-chip-note">LAST CLOSE</span>
+            {isLive ? <span className="aa-live">LIVE</span> : <span className="aa-chip-note">LAST CLOSE</span>}
           </span>
           <span className="aa-chip" role="group" aria-label="AUM basis" style={{ marginLeft: "auto", gap: 4, padding: "3px 4px" }}>
             {(["eq", "tot"] as Basis[]).map((b) => (
@@ -199,8 +206,8 @@ export default function RtaAnalytics({ ds }: { ds: Dataset }) {
             )}
 
             {section === "summary" && <AumSummary aum={ds.aum} basis={basis} asOf={ds.asOf} />}
-            {section === "ratio" && fit && <Ratio fit={fit} s={s} ticker={ds.company.ticker} basisUnit={BASIS_UNIT[basis]} />}
-            {section === "regression" && fit && <Regression fit={fit} s={s} ticker={ds.company.ticker} modelledN={modelledN} />}
+            {section === "ratio" && fit && <Ratio fit={fit} s={s} ticker={ds.company.ticker} basisUnit={BASIS_UNIT[basis]} priceNote={priceNote} />}
+            {section === "regression" && fit && <Regression fit={fit} s={s} ticker={ds.company.ticker} modelledN={modelledN} priceNote={priceNote} />}
             {section === "predictor" && <Predictor all={all} s={s} basisUnit={BASIS_UNIT[basis]} />}
             {section === "valuation" && <Valuation ds={ds} all={all} basisUnit={BASIS_UNIT[basis]} />}
             {(section === "ratio" || section === "regression") && !fit && <p className="aa-note">Not enough sessions in this range to fit.</p>}

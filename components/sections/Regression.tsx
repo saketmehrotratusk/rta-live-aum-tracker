@@ -28,7 +28,7 @@ function Check({ ok, title, sub }: { ok: boolean; title: string; sub: string }) 
   );
 }
 
-export default function Regression({ fit, s, ticker, modelledN }: { fit: Fit; s: FitSettings; ticker: string; modelledN: number }) {
+export default function Regression({ fit, s, ticker, modelledN, priceNote = "close" }: { fit: Fit; s: FitSettings; ticker: string; modelledN: number; priceNote?: string }) {
   const gap = fit.priceNow / fit.modelNow - 1;
   const loses = fit.holdoutModelErr > fit.holdoutNaiveErr;
   const moved = fit.aumMax / fit.aumMin - 1;
@@ -58,7 +58,7 @@ export default function Regression({ fit, s, ticker, modelledN }: { fit: Fit; s:
                 Price = {fit.b.toFixed(6)} × {ma}[t] {fit.a >= 0 ? "+" : "−"} {Math.abs(fit.a).toFixed(2)}
               </div>
               <div className="font-mono text-[11px] leading-relaxed text-muted-foreground">
-                n {fit.n} sessions · fitted from {fmtLong(fit.start)} · AUM same-day · R² {fit.r2Levels.toFixed(2)}, r {fit.rLevels.toFixed(2)} (in-sample) · {ticker}.NS close{" "}
+                n {fit.n} sessions · fitted from {fmtLong(fit.start)} · AUM same-day · R² {fit.r2Levels.toFixed(2)}, r {fit.rLevels.toFixed(2)} (in-sample) · {ticker}.NS {priceNote}{" "}
                 {fmtLong(fit.end)}
               </div>
               {modelledN > 0 && (
@@ -134,7 +134,7 @@ export default function Regression({ fit, s, ticker, modelledN }: { fit: Fit; s:
 
         <SdLevels
           title="Model Ratio Analysis"
-          unit={`Close ÷ Model · ₹ per share · today's model value ₹${inr(fit.modelNow, 2)} · vs last close ₹${inr(fit.priceNow, 2)}`}
+          unit={`Close ÷ Model · ₹ per share · today's model value ₹${inr(fit.modelNow, 2)} · vs ${priceNote === "live" ? "live price" : "last close"} ₹${inr(fit.priceNow, 2)}`}
           ariaLabel="Model ratio analysis"
           dp={4}
           rows={SD_STEPS.map(({ k, label }) => {

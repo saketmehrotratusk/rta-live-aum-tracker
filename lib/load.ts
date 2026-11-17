@@ -52,3 +52,13 @@ export async function loadDataset(companyKey = "CAMS"): Promise<Dataset & { sour
     anchors: anchors.map((r) => ({ d: String(r.d), freq: String(r.freq), eq: Number(r.equity), tot: Number(r.total) })),
   };
 }
+
+/** Latest stored close date (for the header on pages that don't load the full dataset). */
+export async function latestDate(companyKey = "CAMS"): Promise<string> {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+  if (!url || !key) return localCams.asOf;
+  const sb = createClient(url, key, { auth: { persistSession: false } });
+  const { data } = await sb.from("daily_prices").select("d").eq("company_key", companyKey).order("d", { ascending: false }).limit(1).maybeSingle();
+  return data ? String(data.d) : localCams.asOf;
+}

@@ -5,7 +5,7 @@ import { fmtLong, inr, signed } from "@/lib/stats";
 import { RatioChart } from "../charts";
 import { FitTiles, GapWord, SD_STEPS, SdLevels } from "../ui";
 
-export default function Ratio({ fit, s, ticker, basisUnit }: { fit: Fit; s: FitSettings; ticker: string; basisUnit: string }) {
+export default function Ratio({ fit, s, ticker, basisUnit, priceNote = "close" }: { fit: Fit; s: FitSettings; ticker: string; basisUnit: string; priceNote?: string }) {
   const [view, setView] = useState<"ratio" | "abs">("ratio");
   const [showPrice, setShowPrice] = useState(false);
   const gap = fit.priceNow / fit.ratioFair - 1;
@@ -33,7 +33,7 @@ export default function Ratio({ fit, s, ticker, basisUnit }: { fit: Fit; s: FitS
               Price = {fit.ratioMean.toFixed(6)} × {ma} = {fit.ratioMean.toFixed(6)} × ₹{inr(fit.aumMaNow)} Cr = ₹{inr(fit.ratioFair, 2)}
             </div>
             <div className="font-mono text-[11px] leading-relaxed text-muted-foreground">
-              n {fit.n} sessions · mean of Price ÷ {ma} from {fmtLong(fit.start)} · {ticker}.NS close {fmtLong(fit.end)} · industry {basisUnit}
+              n {fit.n} sessions · mean of Price ÷ {ma} from {fmtLong(fit.start)} · {ticker}.NS {priceNote} {fmtLong(fit.end)} · industry {basisUnit}
             </div>
           </div>
           <FitTiles fit={fit} />
@@ -80,7 +80,7 @@ export default function Ratio({ fit, s, ticker, basisUnit }: { fit: Fit; s: FitS
 
       <SdLevels
         title="Ratio Analysis"
-        unit={`Price ÷ ${ma} · ₹ per share · vs last close ₹${inr(fit.priceNow, 2)}`}
+        unit={`Price ÷ ${ma} · ₹ per share · vs ${priceNote === "live" ? "live price" : "last close"} ₹${inr(fit.priceNow, 2)}`}
         ariaLabel="Ratio analysis"
         dp={6}
         rows={SD_STEPS.map(({ k, label }) => {

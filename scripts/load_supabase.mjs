@@ -27,5 +27,16 @@ await put(
   ds.prices.map((p) => ({ company_key: company, d: p.d, close: p.c, mcap: p.mcap, pe: p.pe, ps: p.ps, nifty: p.nifty })),
   "company_key,d",
 );
+const kfinPath = new URL("../data/kfin.json", import.meta.url);
+try {
+  const kf = JSON.parse(readFileSync(kfinPath));
+  await put(
+    "daily_prices",
+    kf.prices.map((p) => ({ company_key: kf.company.key, d: p.d, close: p.c, mcap: p.mcap, pe: p.pe, ps: p.ps, nifty: p.nifty })),
+    "company_key,d",
+  );
+} catch (e) {
+  if (e.code !== "ENOENT") throw e;
+}
 await put("industry_aum_anchors", ds.anchors.map((a) => ({ d: a.d, freq: a.freq, equity: a.eq, total: a.tot })), "d");
 await put("industry_aum_daily", ds.aum.map((a) => ({ d: a.d, equity: a.eq, total: a.tot, reported: a.rep })), "d");
