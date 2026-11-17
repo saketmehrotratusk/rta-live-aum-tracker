@@ -1,4 +1,4 @@
-// Upsert data/cams.json into Supabase.
+// Upsert price history (data/cams.json, data/kfin.json) into Supabase. AUM inputs: scripts/load_aum_inputs.ts
 // Usage: node --env-file=.env.local scripts/load_supabase.mjs
 // Needs SUPABASE_SECRET_KEY (secret/service key) for writes; RLS blocks the publishable key.
 import { readFileSync } from "node:fs";
@@ -38,5 +38,3 @@ try {
 } catch (e) {
   if (e.code !== "ENOENT") throw e;
 }
-await put("industry_aum_anchors", ds.anchors.map((a) => ({ d: a.d, freq: a.freq, equity: a.eq, total: a.tot })), "d");
-await put("industry_aum_daily", ds.aum.map((a) => ({ d: a.d, equity: a.eq, total: a.tot, reported: a.rep })), "d");

@@ -3,6 +3,7 @@ import "server-only";
 // Yahoo Finance chart API (no key). NSE symbols use the .NS suffix; NIFTY 50 is ^NSEI.
 const BASE = "https://query1.finance.yahoo.com/v8/finance/chart/";
 export const NIFTY_SYMBOL = "^NSEI";
+export const NIFTY500_SYMBOL = "^CRSLDX";
 
 export interface Quote {
   last: number;

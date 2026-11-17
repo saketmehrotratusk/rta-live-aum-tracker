@@ -60,7 +60,8 @@ export default function RtaAnalytics({ ds: stored }: { ds: Dataset }) {
   const live = useLive();
   const { ds, isLive } = useMemo(() => withLive(stored, live), [stored, live]);
   const [section, setSection] = usePersisted<Section>("section", "summary");
-  const [basis, setBasis] = usePersisted<Basis>("basis", "eq");
+  const [basisRaw, setBasis] = usePersisted<Basis>("basis.v2", "exd");
+  const basis: Basis = basisRaw === "tot" ? "tot" : "exd";
   const [rail, setRail] = useState(false);
   const [saved, setSaved] = usePersisted<{ s: FitSettings; at: string } | null>("fit.default", null);
   const [fitS, setFitS] = useState<FitSettings | null>(null);
@@ -133,12 +134,12 @@ export default function RtaAnalytics({ ds: stored }: { ds: Dataset }) {
 
       <div className="aa-main">
         <div className="aa-strip">
-          <span className="aa-strip-label">Industry {basis === "eq" ? "equity" : "total"} AUM</span>
+          <span className="aa-strip-label">Industry {basis === "exd" ? "AUM excl. debt" : "total AUM"}</span>
           <span className="aa-chip">
             <span className="aa-chip-key">INDUSTRY</span>
             <span className="aa-chip-val">₹{inr(lastAum)} Cr</span>
             <span className="aa-chip-note">
-              {fmtDow(last.d)} · {isLive ? "live, NIFTY-linked" : "modelled"}
+              {fmtDow(last.d)} · {isLive ? "live, NIFTY 500-linked" : last.d === ds.aum[ds.aum.length - 1].d && ds.aum[ds.aum.length - 1].rep ? "month-end actual" : "modelled"}
             </span>
           </span>
           <span className="aa-chip">
@@ -147,7 +148,7 @@ export default function RtaAnalytics({ ds: stored }: { ds: Dataset }) {
             {isLive ? <span className="aa-live">LIVE</span> : <span className="aa-chip-note">LAST CLOSE</span>}
           </span>
           <span className="aa-chip" role="group" aria-label="AUM basis" style={{ marginLeft: "auto", gap: 4, padding: "3px 4px" }}>
-            {(["eq", "tot"] as Basis[]).map((b) => (
+            {(["exd", "tot"] as Basis[]).map((b) => (
               <button
                 key={b}
                 type="button"
@@ -156,7 +157,7 @@ export default function RtaAnalytics({ ds: stored }: { ds: Dataset }) {
                 className="aa-basis-btn"
                 data-on={basis === b ? "1" : undefined}
               >
-                {b === "eq" ? "Equity AUM" : "Total AUM"}
+                {b === "exd" ? "Excl. debt" : "Total"}
               </button>
             ))}
           </span>
@@ -207,7 +208,7 @@ export default function RtaAnalytics({ ds: stored }: { ds: Dataset }) {
               />
             )}
 
-            {section === "summary" && <AumSummary aum={ds.aum} basis={basis} asOf={ds.asOf} />}
+            {section === "summary" && <AumSummary aum={ds.aum} basis={basis} asOf={ds.asOf} debtRate={ds.debtRate} />}
             {section === "ratio" && fit && <Ratio fit={fit} s={s} ticker={ds.company.ticker} basisUnit={BASIS_UNIT[basis]} priceNote={priceNote} />}
             {section === "regression" && fit && <Regression fit={fit} s={s} ticker={ds.company.ticker} modelledN={modelledN} priceNote={priceNote} />}
             {section === "predictor" && <Predictor all={all} s={s} basisUnit={BASIS_UNIT[basis]} />}

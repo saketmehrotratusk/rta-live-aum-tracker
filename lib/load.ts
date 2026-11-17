@@ -1,9 +1,27 @@
 import "server-only";
 import { createClient } from "@supabase/supabase-js";
 import raw from "@/data/cams.json";
-import type { Dataset } from "./data";
+import aumInputs from "@/data/aum_inputs.json";
+import { buildAumDaily } from "./aumModel";
+import type { AumRow, Dataset } from "./data";
 
-const localCams = raw as unknown as Dataset;
+const toAumRow = (r: { d: string; ex_debt: number; debt: number; total: number; nifty500: number; is_anchor: boolean; is_provisional: boolean }): AumRow => ({
+  d: r.d,
+  exd: r.ex_debt,
+  debt: r.debt,
+  tot: r.total,
+  n500: r.nifty500,
+  rep: r.is_anchor,
+  prov: r.is_provisional,
+});
+
+/** Bundled fallback: prices from data/cams.json, AUM computed from data/aum_inputs.json. */
+const localCams: Dataset = (() => {
+  const c = raw as unknown as { company: Dataset["company"]; asOf: string; prices: Dataset["prices"] };
+  const rate = aumInputs.debt_growth_rate;
+  const b = buildAumDaily(aumInputs.anchors, aumInputs.nifty500, rate);
+  return { company: c.company, asOf: c.asOf, prices: c.prices, aum: b.rows.map(toAumRow), debtRate: rate };
+})();
 
 const num = (v: unknown) => (v == null ? null : Number(v));
 
@@ -25,13 +43,15 @@ export async function loadDataset(companyKey = "CAMS"): Promise<Dataset & { sour
   if (!url || !key) return { ...localCams, source: "local" };
 
   const sb = createClient(url, key, { auth: { persistSession: false } });
-  const [{ data: company, error: cErr }, prices, aum, anchors] = await Promise.all([
+  const [{ data: company, error: cErr }, prices, aum, { data: rate }] = await Promise.all([
     sb.from("companies").select("key,ticker,name").eq("key", companyKey).single(),
     fetchAll<Record<string, unknown>>((f, t) =>
       sb.from("daily_prices").select("d,close,mcap,pe,ps,nifty").eq("company_key", companyKey).order("d").range(f, t),
     ),
-    fetchAll<Record<string, unknown>>((f, t) => sb.from("industry_aum_daily").select("d,equity,total,reported").order("d").range(f, t)),
-    fetchAll<Record<string, unknown>>((f, t) => sb.from("industry_aum_anchors").select("d,freq,equity,total").order("d").range(f, t)),
+    fetchAll<Record<string, unknown>>((f, t) =>
+      sb.from("industry_aum_daily").select("d,ex_debt,debt,total,nifty500,is_anchor,is_provisional").order("d").range(f, t),
+    ),
+    sb.from("app_settings").select("value").eq("key", "debt_growth_rate").maybeSingle(),
   ]);
   if (cErr || !company) throw new Error(cErr?.message ?? `Unknown company ${companyKey}`);
 
@@ -48,8 +68,18 @@ export async function loadDataset(companyKey = "CAMS"): Promise<Dataset & { sour
     company: company as Dataset["company"],
     asOf: p[p.length - 1].d,
     prices: p,
-    aum: aum.map((r) => ({ d: String(r.d), eq: Number(r.equity), tot: Number(r.total), rep: Boolean(r.reported) })),
-    anchors: anchors.map((r) => ({ d: String(r.d), freq: String(r.freq), eq: Number(r.equity), tot: Number(r.total) })),
+    aum: aum.map((r) =>
+      toAumRow({
+        d: String(r.d),
+        ex_debt: Number(r.ex_debt),
+        debt: Number(r.debt),
+        total: Number(r.total),
+        nifty500: Number(r.nifty500),
+        is_anchor: Boolean(r.is_anchor),
+        is_provisional: Boolean(r.is_provisional),
+      }),
+    ),
+    debtRate: Number.isFinite(Number(rate?.value)) ? Number(rate?.value) : 0.07,
   };
 }
 

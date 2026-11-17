@@ -25,6 +25,6 @@ async function status() {
       return { ...c, last: data, sessions: count ?? 0 };
     }),
   );
-  const { data: aum } = await sb.from("industry_aum_daily").select("d,equity,total,reported").order("d", { ascending: false }).limit(1).maybeSingle();
+  const { data: aum } = await sb.from("industry_aum_daily").select("d,ex_debt,debt,total,is_anchor,is_provisional").order("d", { ascending: false }).limit(1).maybeSingle();
   return { companies: rows, aum };
 }

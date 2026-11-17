@@ -12,16 +12,24 @@ The RTA Analytics panel mirrors the AMC tracker's AMC Analytics tab: AUM Summary
 |---|---|
 | `companies` | RTAs tracked (`CAMS`, `KFINTECH`) |
 | `daily_prices` | Ace Equity daily close, market cap, consolidated TTM PE and Mcap/Sales, NIFTY |
-| `industry_aum_anchors` | Reported industry AUM (Crisil/AMFI): monthly to Apr-26, fortnightly after |
-| `industry_aum_daily` | Daily industry AUM modelled between anchors (equity indexed to NIFTY, non-equity linear) |
+| `aum_anchors` | Month-end industry AUM (AUM Breakup.xlsx): equity, hybrid, solution-oriented, others → `ex_debt`; debt, liquid, overnight → `debt_core` = debt − liquid − overnight |
+| `index_closes` | NIFTY 500 price-index closes (`NIFTY500`): NSE file (`source = 'nse'`) plus Yahoo `^CRSLDX` from the EOD job |
+| `app_settings` | `debt_growth_rate` (decimal, default 0.07), set on the Admin page |
+| `industry_aum_daily` | Modelled daily series rebuilt by the server: `ex_debt`, `debt`, `total`, raw paths, `is_anchor`, `is_provisional` |
 | `settings` | Shared saved defaults (server-side writes only) |
 
 All tables are read-only to the public key (RLS). Writes need the secret key.
 
+## Industry AUM model
+- **Excl. debt**: month-end anchors; anchor date = last NIFTY 500 date in the month. `raw_k = A0·I_k/I_0`, `s = A1/raw_N`, `modelled_k = raw_k·(1 + (s−1)·k/N)` — lands exactly on each month-end.
+- **Debt (core)**: `raw_k = D0·(1+g)^(calendar days/365)` with the Admin-set rate `g`; the month-end gap (net flows) is phased in the same way.
+- After the last anchor both are provisional (index / growth only). Series starts 2 May 2022 (Apr-2022 exit is the seed).
+- Code: `lib/aumModel.ts` (shared), `lib/server/rebuildAum.ts`. QA export: `python3 scripts/model_aum_ex_debt.py --from-breakup "AUM Breakup.xlsx" --start 2022-04 --nifty NIFTY_500_Close_Price_ALL.csv` → `output/aum_ex_debt/`.
+
 ## Refreshing data
-1. Update the two workbooks (`KFin Cams.xlsx`, `MF Industry AUM by Category.xlsx`).
-2. `npm run data` – rebuilds `data/cams.json` (CAMS rows before listing on 2020-10-07 are dropped).
-3. `node --env-file=.env.local scripts/load_supabase.mjs` with `SUPABASE_SECRET_KEY` set – upserts into Supabase.
+1. Update the workbooks (`KFin Cams.xlsx`, `AUM Breakup.xlsx`, `MF Industry AUM by Category.xlsx`) and the NSE NIFTY 500 CSV.
+2. `npm run data` – rebuilds `data/cams.json`, `data/kfin.json` and `data/aum_inputs.json`.
+3. With `SUPABASE_SECRET_KEY` in `.env.local`: `node --env-file=.env.local scripts/load_supabase.mjs` (prices) and `node --env-file=.env.local scripts/load_aum_inputs.ts` (anchors, NIFTY 500, modelled series).
 
 ## Local dev
 ```bash

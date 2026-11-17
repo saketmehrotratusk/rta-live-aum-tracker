@@ -1,6 +1,9 @@
 // Merge a live Yahoo Finance quote into the stored dataset so every section recomputes on it.
+// Industry AUM for the live day extends the latest modelled row: excl. debt moves with NIFTY 500,
+// debt core accrues at the debt growth rate (the provisional path, no gap phasing).
+import { extendLive } from "./aumModel";
 import type { Dataset } from "./data";
-import { modelAum, niftyLookup, scaleMultiples } from "./model";
+import { scaleMultiples } from "./model";
 import type { LiveState } from "./useLive";
 
 const isWeekday = (d: string) => {
@@ -25,12 +28,12 @@ export function withLive(ds: Dataset, live: LiveState): { ds: Dataset; isLive: b
 
   let aum = ds.aum;
   const lastAum = aum[aum.length - 1];
-  if (!(lastAum.d === live.d && lastAum.rep)) {
-    const m = modelAum(ds.anchors, niftyLookup(ds.prices), live.d, nifty);
-    if (m) {
-      const a = { d: live.d, eq: m.eq, tot: m.tot, rep: false };
-      aum = lastAum.d === live.d ? [...aum.slice(0, -1), a] : [...aum, a];
-    }
+  const n500 = live.nifty500?.last;
+  if (n500 && !(lastAum.d === live.d && lastAum.rep)) {
+    const from = lastAum.d === live.d ? aum[aum.length - 2] : lastAum;
+    const e = extendLive({ d: from.d, ex_debt: from.exd, debt: from.debt, nifty500: from.n500 }, live.d, n500, ds.debtRate);
+    const a = { d: live.d, exd: e.ex_debt, debt: e.debt, tot: e.total, n500, rep: false, prov: true };
+    aum = lastAum.d === live.d ? [...aum.slice(0, -1), a] : [...aum, a];
   }
   return { ds: { ...ds, asOf: live.d, prices, aum }, isLive: live.marketOpen };
 }

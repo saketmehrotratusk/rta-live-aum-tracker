@@ -6,7 +6,7 @@
     "dev": "next dev -p 3100",
     "build": "next build",
     "start": "next start",
-    "data": "python3 scripts/build_data.py"
+    "data": "python3 scripts/build_data.py && python3 scripts/build_aum_inputs.py"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.58.0",

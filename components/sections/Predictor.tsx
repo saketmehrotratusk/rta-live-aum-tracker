@@ -56,7 +56,7 @@ export default function Predictor({ all, s, basisUnit }: { all: Joined[]; s: Fit
             </select>
           </label>
           <label className="aa-field">
-            Input industry {basisUnit === "equity AUM" ? "equity" : "total"} AAUM (₹ Cr)
+            Input industry {basisUnit} (₹ Cr)
             <input className="aa-input" inputMode="decimal" value={input ?? inr(used)} onChange={(e) => setInput(e.target.value)} />
           </label>
           <button type="button" className="aa-btn" onClick={() => setSaved(used)}>

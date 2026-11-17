@@ -1,7 +1,8 @@
 import "server-only";
 import { revalidatePath } from "next/cache";
-import { istNow, modelAum, niftyLookup, scaleMultiples } from "../model";
-import { dailyCandles, NIFTY_SYMBOL } from "./yahoo";
+import { istNow, scaleMultiples } from "../model";
+import { NIFTY500_KEY, rebuildAum } from "./rebuildAum";
+import { dailyCandles, NIFTY500_SYMBOL, NIFTY_SYMBOL } from "./yahoo";
 import { logOp, supabaseAdmin } from "./supabase";
 
 export interface EodResult {
@@ -17,7 +18,7 @@ const addDays = (d: string, n: number) => new Date(Date.parse(d + "T00:00:00Z") 
 
 /**
  * Store end-of-day closes from Yahoo Finance daily candles for every RTA with a Yahoo symbol,
- * plus NIFTY, and extend the modelled industry AUM to those dates.
+ * plus NIFTY 50 and NIFTY 500, then rebuild the modelled industry AUM.
  * Rows already sourced from Ace Equity are never overwritten.
  */
 export async function runEod(opts: { from?: string; to?: string; trigger: string }): Promise<EodResult> {
@@ -94,32 +95,21 @@ export async function runEod(opts: { from?: string; to?: string; trigger: string
       if (missing.length) result.skipped.push(`${co.key}: Yahoo has no candle for ${missing.join(", ")}`);
     }
 
-    // Extend modelled industry AUM to the new NIFTY dates (never touch reported anchor days).
-    if (niftyCandles.length) {
-      const { data: anchors } = await sb.from("industry_aum_anchors").select("d,equity,total").order("d");
-      const before = (anchors ?? []).filter((a) => String(a.d) <= from);
-      const firstAnchor = before.length ? String(before[before.length - 1].d) : from;
-      // NIFTY closes from just before the anchor that applies to `from` (well under the 1000-row cap).
-      const [{ data: niftyRows }, { data: reported }] = await Promise.all([
-        sb.from("daily_prices").select("d,nifty").eq("company_key", "CAMS").order("d").gte("d", addDays(firstAnchor, -10)),
-        sb.from("industry_aum_daily").select("d").eq("reported", true).gte("d", from).lte("d", to),
-      ]);
-      const rep = new Set((reported ?? []).map((r) => String(r.d)));
-      const lookup = niftyLookup((niftyRows ?? []).map((r) => ({ d: String(r.d), nifty: r.nifty == null ? null : Number(r.nifty) })));
-      const anc = (anchors ?? []).map((a) => ({ d: String(a.d), eq: Number(a.equity), tot: Number(a.total) }));
-      const aumRows = niftyCandles
-        .filter((c) => !rep.has(c.d))
-        .map((c) => {
-          const m = modelAum(anc, lookup, c.d, c.close);
-          return m ? { d: c.d, equity: Math.round(m.eq * 100) / 100, total: Math.round(m.tot * 100) / 100, reported: false } : null;
-        })
-        .filter(Boolean);
-      if (aumRows.length) {
-        const { error } = await sb.from("industry_aum_daily").upsert(aumRows, { onConflict: "d" });
-        if (error) throw new Error(`industry_aum_daily: ${error.message}`);
+    // NIFTY 500 closes drive the excl.-debt AUM model. Uploaded NSE rows are never overwritten.
+    const n500 = await dailyCandles(NIFTY500_SYMBOL, from, to);
+    if (n500.length) {
+      const { data: nseDays } = await sb.from("index_closes").select("d").eq("index_key", NIFTY500_KEY).eq("source", "nse").gte("d", from).lte("d", to);
+      const nse = new Set((nseDays ?? []).map((r) => String(r.d)));
+      const rows = n500.filter((c) => !nse.has(c.d)).map((c) => ({ index_key: NIFTY500_KEY, d: c.d, close: c.close, source: "yahoo", updated_at: new Date().toISOString() }));
+      if (rows.length) {
+        const { error } = await sb.from("index_closes").upsert(rows, { onConflict: "index_key,d" });
+        if (error) throw new Error(`index_closes: ${error.message}`);
       }
-      result.aumDays = aumRows.length;
     }
+    const missing500 = result.dates.filter((d) => !n500.some((c) => c.d === d));
+    if (missing500.length) result.skipped.push(`NIFTY 500: Yahoo has no close for ${missing500.join(", ")}`);
+    const rebuilt = await rebuildAum(`eod:${opts.trigger}`);
+    result.aumDays = rebuilt.days;
 
     revalidatePath("/");
     let msg = result.prices.length

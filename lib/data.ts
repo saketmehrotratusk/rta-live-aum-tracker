@@ -1,4 +1,5 @@
-export type Basis = "eq" | "tot";
+/** exd = industry AUM excl. debt (NIFTY 500 model); tot = excl. debt + debt core (growth-rate model). */
+export type Basis = "exd" | "tot";
 
 export interface PriceRow {
   d: string;
@@ -11,9 +12,12 @@ export interface PriceRow {
 
 export interface AumRow {
   d: string;
-  eq: number;
   tot: number;
-  rep: boolean; // a reported anchor (true) or modelled between anchors (false)
+  exd: number; // excl. debt
+  debt: number; // debt core (excl. liquid & overnight)
+  n500: number; // NIFTY 500 close that day
+  rep: boolean; // month-end anchor day (actual), otherwise modelled
+  prov: boolean; // after the last month-end anchor
 }
 
 export interface Dataset {
@@ -21,11 +25,11 @@ export interface Dataset {
   asOf: string;
   prices: PriceRow[];
   aum: AumRow[];
-  anchors: { d: string; freq: string; eq: number; tot: number }[];
+  debtRate: number; // annual debt growth rate used by the model
 }
 
-export const BASIS_LABEL: Record<Basis, string> = { eq: "Equity", tot: "Total" };
-export const BASIS_UNIT: Record<Basis, string> = { eq: "equity AUM", tot: "total AUM" };
+export const BASIS_LABEL: Record<Basis, string> = { exd: "Excl. debt", tot: "Total" };
+export const BASIS_UNIT: Record<Basis, string> = { exd: "AUM excl. debt", tot: "total AUM" };
 
 /** Joined daily rows: share price + industry AUM on the same session. */
 export interface Joined {

@@ -59,7 +59,7 @@ function useRows(initial: string[]) {
   return [rows, (i: number, v: string) => setRows((r) => r.map((x, j) => (j === i ? v : x)))] as const;
 }
 
-export default function AumSummary({ aum, basis, asOf }: { aum: AumRow[]; basis: Basis; asOf: string }) {
+export default function AumSummary({ aum, basis, asOf, debtRate }: { aum: AumRow[]; basis: Basis; asOf: string; debtRate: number }) {
   const [hideWeekday, setHideWeekday] = useState(true);
 
   const years = useMemo(() => bucketize(aum, basis, (d) => [String(fy(d)), `FY ${fy(d)}`]), [aum, basis]);
@@ -121,7 +121,7 @@ export default function AumSummary({ aum, basis, asOf }: { aum: AumRow[]; basis:
   });
   const DOW = ["", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday"];
 
-  const title = `Industry ${basis === "eq" ? "Equity" : "Total"} AUM`;
+  const title = basis === "exd" ? "Industry AUM excl. debt" : "Industry Total AUM";
 
   return (
     <>
@@ -277,9 +277,13 @@ export default function AumSummary({ aum, basis, asOf }: { aum: AumRow[]; basis:
         </div>
       </section>
       <p className="aa-note">
-        Every figure is the average daily industry {BASIS_UNIT[basis]} over the window (sum of daily values ÷ trading days), data to {asOf}. Daily
-        AUM is modelled between reported anchors (month-end to Apr 2026, fortnightly from May 2026):{" "}
-        {basis === "eq" ? "equity is indexed to NIFTY 50 between anchors" : "equity is indexed to NIFTY 50 and non-equity is interpolated between anchors"}.
+        Every figure is the average daily industry {BASIS_UNIT[basis]} over the window (sum of daily values ÷ trading days), data to {asOf}. Only
+        month-end values are actual; days in between are modelled. Excl. debt (equity, hybrid, solution-oriented, others) moves with NIFTY 500 and the
+        month&apos;s unexplained gap is phased in evenly by trading day.{" "}
+        {basis === "tot"
+          ? `Total adds debt excl. liquid and overnight, grown at ${(debtRate * 100).toFixed(1)}% a year by calendar day, with its month-end gap (net flows) phased in the same way. `
+          : ""}
+        Days after the last month-end are provisional.
       </p>
     </>
   );

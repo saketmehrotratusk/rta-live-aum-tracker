@@ -63,7 +63,7 @@ export default function Regression({ fit, s, ticker, modelledN, priceNote = "clo
               </div>
               {modelledN > 0 && (
                 <p className="text-[11px] text-amber-600 dark:text-amber-400">
-                  {modelledN} of {fit.n} sessions use AUM modelled between reported anchors — index-interpolated, not measured.
+                  {modelledN} of {fit.n} sessions use modelled daily AUM — only month-end values are actual.
                 </p>
               )}
             </div>

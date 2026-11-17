@@ -1,34 +1,4 @@
-// Shared by the live view (browser) and the EOD job (server): extend the daily
-// industry AUM series to a new date from the latest reported anchor and NIFTY.
-// Equity follows NIFTY from the last anchor; non-equity is held at the anchor.
-
-export interface Anchor {
-  d: string;
-  eq: number;
-  tot: number;
-}
-
-export function modelAum(anchors: Anchor[], niftyOn: (d: string) => number | null, d: string, nifty: number) {
-  const prior = anchors.filter((a) => a.d <= d);
-  if (!prior.length) return null;
-  const a = prior[prior.length - 1];
-  const n0 = niftyOn(a.d);
-  if (!n0) return null;
-  const eq = a.eq * (nifty / n0);
-  return { eq, tot: eq + (a.tot - a.eq), anchor: a.d };
-}
-
-/** Last NIFTY close on or before `d` from a date-sorted list. */
-export function niftyLookup(rows: { d: string; nifty: number | null }[]) {
-  return (d: string) => {
-    let v: number | null = null;
-    for (const r of rows) {
-      if (r.d > d) break;
-      if (r.nifty) v = r.nifty;
-    }
-    return v;
-  };
-}
+// Shared helpers for the live view (browser) and the EOD job (server).
 
 /** Hold TTM EPS, sales and share count at the last fully-sourced row; re-price at the new close. */
 export function scaleMultiples(base: { c: number; mcap: number; pe: number | null; ps: number | null }, close: number) {

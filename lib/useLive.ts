@@ -7,7 +7,7 @@ import type { Quote } from "./server/yahoo";
 export type LiveState =
   | { status: "loading" }
   | { status: "error"; error: string }
-  | { status: "ok"; marketOpen: boolean; d: string; fetchedAt: string; quotes: Record<string, Quote>; nifty: Quote | null };
+  | { status: "ok"; marketOpen: boolean; d: string; fetchedAt: string; quotes: Record<string, Quote>; nifty: Quote | null; nifty500: Quote | null };
 
 const POLL_MS = 30_000;
 let state: LiveState = { status: "loading" };

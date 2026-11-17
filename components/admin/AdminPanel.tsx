@@ -91,8 +91,8 @@ function LiveTest({ secret, nonce }: { secret: string; nonce: number }) {
     >
       <p className="text-sm text-muted-foreground">
         Prices come from Yahoo Finance (CAMS.NS, KFINTECH.NS, ^NSEI) — no login or token needed. The dashboard polls every 30 seconds (shared server cache
-        of 15s). During market hours (09:15–15:30 IST) the analytics use these live prices; live industry equity AUM moves with NIFTY from the latest reported
-        anchor.
+        of 15s). During market hours (09:15–15:30 IST) the analytics use these live prices; live industry AUM excl. debt moves with NIFTY 500 and debt accrues at the
+        debt growth rate.
       </p>
       {res && !res.ok && <Msg m={{ kind: "err", text: res.error ?? "Failed" }} />}
       {res?.ok && (
@@ -140,7 +140,7 @@ function LiveTest({ secret, nonce }: { secret: string; nonce: number }) {
 // ---------------- EOD close ----------------
 interface Status {
   companies: { key: string; ticker: string; yahoo_symbol: string | null; active: boolean; sessions: number; last: { d: string; close: number; source: string; updated_at: string } | null }[];
-  aum: { d: string; equity: number; total: number; reported: boolean } | null;
+  aum: { d: string; ex_debt: number; debt: number; total: number; is_anchor: boolean; is_provisional: boolean } | null;
 }
 interface EodRes {
   from: string;
@@ -188,8 +188,8 @@ function EodCard({ secret, onRan }: { secret: string; onRan: () => void }) {
   return (
     <Card title="End-of-day closes">
       <p className="text-sm text-muted-foreground">
-        Runs automatically at <b>16:15 IST, Monday–Friday</b>: pulls the day&apos;s Yahoo Finance daily candle (open, high, low, close, volume) for each RTA
-        and NIFTY 50, stores it in Supabase, and extends the modelled industry AUM to that day. TTM EPS, sales and share count are held at the last Ace Equity file, so PE
+        Runs automatically at <b>16:15 IST, Monday–Friday</b>: pulls the day&apos;s Yahoo Finance daily candle (open, high, low, close, volume) for each RTA,
+        NIFTY 50 and NIFTY 500, stores it in Supabase, and rebuilds the modelled industry AUM. TTM EPS, sales and share count are held at the last Ace Equity file, so PE
         and Mcap / Sales move with price until the next upload. Ace Equity rows are never overwritten.
       </p>
       {st && (
@@ -225,8 +225,8 @@ function EodCard({ secret, onRan }: { secret: string; onRan: () => void }) {
                   <td className="font-mono">—</td>
                   <td className="num">—</td>
                   <td>{fmtLong(st.aum.d)}</td>
-                  <td className="num">₹{inr(Number(st.aum.equity))} cr eq</td>
-                  <td>{st.aum.reported ? "Reported" : "Modelled"}</td>
+                  <td className="num">₹{inr(Number(st.aum.total))} cr total</td>
+                  <td>{st.aum.is_anchor ? "Month-end actual" : st.aum.is_provisional ? "Provisional" : "Modelled"}</td>
                 </tr>
               )}
             </tbody>
@@ -258,6 +258,165 @@ function EodCard({ secret, onRan }: { secret: string; onRan: () => void }) {
           {res.aumDays > 0 && <li>Industry AUM modelled for {res.aumDays} day{res.aumDays === 1 ? "" : "s"}</li>}
         </ul>
       )}
+    </Card>
+  );
+}
+
+// ---------------- Industry AUM model ----------------
+interface AumInfo {
+  rate: number;
+  firstAnchor: { month: string } | null;
+  lastAnchor: { month: string; ex_debt: number; debt_core: number; snapshot_date: string } | null;
+  nifty500: { last: { d: string; close: number; source: string } | null; count: number };
+  latest: { d: string; ex_debt: number; debt: number; total: number; is_provisional: boolean } | null;
+}
+
+function parseNifty500Csv(text: string): { d: string; close: number }[] {
+  const lines = text.replace(/^﻿/, "").split(/\r?\n/).filter((l) => l.trim());
+  const split = (l: string) => l.split(",").map((c) => c.replace(/^"|"$/g, "").trim());
+  const hdr = split(lines[0]).map((h) => h.toLowerCase());
+  const di = hdr.findIndex((h) => h.includes("date"));
+  const ci = hdr.findIndex((h) => /^close/.test(h));
+  if (di < 0 || ci < 0) throw new Error("CSV needs a Date column and a Close column");
+  const M: Record<string, string> = { jan: "01", feb: "02", mar: "03", apr: "04", may: "05", jun: "06", jul: "07", aug: "08", sep: "09", oct: "10", nov: "11", dec: "12" };
+  const out: { d: string; close: number }[] = [];
+  for (const l of lines.slice(1)) {
+    const c = split(l);
+    const raw = c[di];
+    const close = Number((c[ci] ?? "").replace(/,/g, ""));
+    if (!raw || !(close > 0)) continue;
+    let d = "";
+    let m: RegExpMatchArray | null;
+    if ((m = raw.match(/^(\d{1,2})[-\s]([A-Za-z]{3})[A-Za-z]*[-\s](\d{4})$/))) d = `${m[3]}-${M[m[2].toLowerCase()]}-${m[1].padStart(2, "0")}`;
+    else if ((m = raw.match(/^(\d{4})-(\d{2})-(\d{2})$/))) d = raw;
+    else if ((m = raw.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/))) d = `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}`;
+    if (d) out.push({ d, close });
+  }
+  return out;
+}
+
+function AumModelCard({ secret, onChange }: { secret: string; onChange: () => void }) {
+  const [info, setInfo] = useState<AumInfo | null>(null);
+  const [rate, setRate] = useState("");
+  const [busy, setBusy] = useState<string | null>(null);
+  const [msg, setMsg] = useState<{ kind: "ok" | "err" | "warn"; text: string } | null>(null);
+  const load = useCallback(() => {
+    api<AumInfo>("/api/admin/aum", secret)
+      .then((j) => {
+        setInfo(j);
+        setRate((j.rate * 100).toFixed(2));
+      })
+      .catch((e) => setMsg({ kind: "err", text: e.message }));
+  }, [secret]);
+  useEffect(load, [load]);
+
+  async function post(body: object, label: string) {
+    setBusy(label);
+    setMsg(null);
+    try {
+      const r = await api<{ days: number; from: string; to: string; provisionalFrom: string | null; rate: number; flags: string[] }>("/api/admin/aum", secret, {
+        method: "POST",
+        body: JSON.stringify(body),
+      });
+      setMsg({
+        kind: r.flags.length ? "warn" : "ok",
+        text: `Rebuilt ${r.days} days (${fmtLong(r.from)} → ${fmtLong(r.to)}) at ${(r.rate * 100).toFixed(2)}% debt growth${r.flags.length ? ` · ${r.flags.join("; ")}` : ""}`,
+      });
+      load();
+      onChange();
+    } catch (e) {
+      setMsg({ kind: "err", text: e instanceof Error ? e.message : "Failed" });
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function upload(file: File) {
+    setBusy("upload");
+    setMsg(null);
+    try {
+      const rows = parseNifty500Csv(await file.text());
+      if (!rows.length) throw new Error("No NIFTY 500 closes found in the file");
+      const r = await api<{ uploaded: number; from: string; to: string }>("/api/admin/nifty500", secret, { method: "POST", body: JSON.stringify({ rows }) });
+      setMsg({ kind: "ok", text: `Uploaded ${r.uploaded} NIFTY 500 closes (${fmtLong(r.from)} → ${fmtLong(r.to)}) and rebuilt the model.` });
+      load();
+      onChange();
+    } catch (e) {
+      setMsg({ kind: "err", text: e instanceof Error ? e.message : "Upload failed" });
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  const rateNum = Number(rate) / 100;
+  return (
+    <Card title="Industry AUM model">
+      <p className="text-sm text-muted-foreground">
+        <b>Excl. debt</b> (equity + hybrid + solution-oriented + others) moves daily with NIFTY 500 between month-end anchors; the month&apos;s gap is phased in
+        evenly by trading day. <b>Debt</b> (excl. liquid and overnight) grows at the annual rate below, compounded by calendar day; the month-end gap to actual
+        debt AUM is the month&apos;s net flow, phased in the same way. <b>Total</b> = excl. debt + debt. After the last month-end, both are provisional.
+      </p>
+      {info && (
+        <div className="adm-table-wrap">
+          <table className="adm-table">
+            <tbody>
+              <tr>
+                <td className="text-muted-foreground">Month-end anchors</td>
+                <td>
+                  {info.firstAnchor?.month} → {info.lastAnchor?.month}
+                  {info.lastAnchor && (
+                    <span className="text-muted-foreground">
+                      {" "}
+                      (latest: excl. debt ₹{inr(Number(info.lastAnchor.ex_debt))} cr, debt ₹{inr(Number(info.lastAnchor.debt_core))} cr)
+                    </span>
+                  )}
+                </td>
+              </tr>
+              <tr>
+                <td className="text-muted-foreground">NIFTY 500 closes</td>
+                <td>
+                  {info.nifty500.count.toLocaleString("en-IN")} · latest {info.nifty500.last ? `${fmtLong(info.nifty500.last.d)} (${info.nifty500.last.source === "nse" ? "NSE file" : "Yahoo"})` : "—"}
+                </td>
+              </tr>
+              <tr>
+                <td className="text-muted-foreground">Latest modelled day</td>
+                <td>
+                  {info.latest
+                    ? `${fmtLong(info.latest.d)}${info.latest.is_provisional ? " (provisional)" : ""}: excl. debt ₹${inr(Number(info.latest.ex_debt))} cr + debt ₹${inr(Number(info.latest.debt))} cr = ₹${inr(Number(info.latest.total))} cr`
+                    : "—"}
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      )}
+      <div className="adm-row">
+        <label className="adm-field">
+          <span className="text-xs font-medium text-muted-foreground">Debt annual growth rate (%)</span>
+          <input className="adm-input adm-input--date" inputMode="decimal" value={rate} onChange={(e) => setRate(e.target.value)} />
+        </label>
+        <Btn onClick={() => post({ rate: rateNum }, "rate")} disabled={!!busy || !Number.isFinite(rateNum) || rate.trim() === "" || (info != null && Math.abs(rateNum - info.rate) < 1e-9)}>
+          {busy === "rate" ? "Saving..." : "Save rate & rebuild"}
+        </Btn>
+        <Btn variant="outline" onClick={() => post({}, "rebuild")} disabled={!!busy}>
+          {busy === "rebuild" ? "Rebuilding..." : "Rebuild now"}
+        </Btn>
+      </div>
+      <div className="adm-field">
+        <span className="text-xs font-medium text-muted-foreground">Upload NSE NIFTY 500 CSV (Date, Close) — replaces Yahoo closes for those dates</span>
+        <input
+          type="file"
+          accept=".csv,text/csv"
+          disabled={!!busy}
+          className="text-sm"
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            if (f) upload(f);
+            e.target.value = "";
+          }}
+        />
+      </div>
+      <Msg m={msg} />
     </Card>
   );
 }
@@ -407,6 +566,7 @@ export default function AdminPanel() {
       <OpsLog secret={secret} nonce={nonce} />
       <LiveTest secret={secret} nonce={nonce} />
       <EodCard secret={secret} onRan={() => setNonce((n) => n + 1)} />
+      <AumModelCard secret={secret} onChange={() => setNonce((n) => n + 1)} />
     </div>
   );
 }
