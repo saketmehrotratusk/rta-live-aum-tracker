@@ -109,8 +109,8 @@ export default function Valuation({ ds, all, basisUnit }: { ds: Dataset; all: Jo
   // Ratio and best-fit methods
   const aums = all.map((r) => r.aum);
   const todayAum = (n: number) => (n === 0 ? aums[aums.length - 1] : mean(aums.slice(-n)));
-  const rFit = useMemo(() => computeFit(all, { range: ms.ratioRange, ma: ms.ratioMa, aumOnly: true, levels: true }), [all, ms.ratioRange, ms.ratioMa]);
-  const bFit = useMemo(() => computeFit(all, { range: ms.fitRange, ma: ms.fitMa, aumOnly: true, levels: true }), [all, ms.fitRange, ms.fitMa]);
+  const rFit = useMemo(() => computeFit(all, { range: ms.ratioRange, ma: ms.ratioMa, aumOnly: true, corr: "levels" }), [all, ms.ratioRange, ms.ratioMa]);
+  const bFit = useMemo(() => computeFit(all, { range: ms.fitRange, ma: ms.fitMa, aumOnly: true, corr: "levels" }), [all, ms.fitRange, ms.fitMa]);
   const rAum = todayAum(ms.ratioToday);
   const bAum = todayAum(ms.fitToday);
   const ratioT = rFit ? [-1, 0, 1].map((k) => (rFit.ratioMean + k * rFit.ratioSd) * rAum) : [null, null, null];

@@ -2,7 +2,8 @@
 // Small building blocks that reproduce the AMC Analytics markup 1:1
 // (class names come from app/styles/analytics.css and shell.css).
 import type { ReactNode } from "react";
-import type { Fit, FitSettings } from "@/lib/fit";
+import type { CorrMode, Fit, FitSettings } from "@/lib/fit";
+import { CORR_MODES } from "@/lib/fit";
 import { strength } from "@/lib/fit";
 import { pct, RANGES, type Range } from "@/lib/stats";
 
@@ -119,14 +120,13 @@ export function FitBar({
           AUM-only avg
         </label>
       )}
-      <label
-        htmlFor="aa-fit-levels"
-        title="Corr/R² use the two series' raw values directly instead of their day-over-day % change"
-        className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground"
+      <span
+        className="flex items-center gap-1.5 text-xs text-muted-foreground"
+        title="What the correlation tiles measure. Levels: raw price vs AUM (trend-driven). Daily % chg: day-to-day moves. Monthly % chg: month-end close vs month-end AUM, month on month — only month-ends are actual AUM, so this is the cleanest read."
       >
-        <input id="aa-fit-levels" className="h-3.5 w-3.5" type="checkbox" checked={s.levels} onChange={(e) => set({ levels: e.target.checked })} />
-        Levels (no % chg)
-      </label>
+        Correlation
+        <Toggle label="Correlation basis" value={s.corr} onChange={(v) => set({ corr: v as CorrMode })} options={CORR_MODES.map((m) => ({ v: m.v, l: m.l }))} />
+      </span>
       <span className="aa-fitbar-sep" aria-hidden="true" />
       <button type="button" className="aa-btn" disabled={!dirty} onClick={onSave}>
         Save as default
@@ -136,7 +136,9 @@ export function FitBar({
   );
 }
 
-export function FitTiles({ fit }: { fit: Fit }) {
+const MODE_NOTE: Record<CorrMode, string> = { levels: "levels", daily: "daily % chg", monthly: "monthly % chg" };
+
+export function FitTiles({ fit, mode }: { fit: Fit; mode: CorrMode }) {
   const st = strength(fit.r);
   const sign = fit.r >= 0 ? "+" : "−";
   return (
@@ -151,7 +153,8 @@ export function FitTiles({ fit }: { fit: Fit }) {
               {Math.abs(fit.r * 100).toFixed(1)}%
             </div>
             <div className="aa-fit-s">
-              <span className={`aa-fit-badge ${st.cls}`}>{st.label}</span>
+              <span className={`aa-fit-badge ${st.cls}`}>{st.label}</span>{" "}
+              {MODE_NOTE[mode]} · {fit.corrN} {mode === "monthly" ? "months" : mode === "daily" ? "daily changes" : "sessions"}
             </div>
           </div>
           <div className="aa-fit-tile">

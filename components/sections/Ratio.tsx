@@ -36,7 +36,7 @@ export default function Ratio({ fit, s, ticker, basisUnit, priceNote = "close" }
               n {fit.n} sessions · mean of Price ÷ {ma} from {fmtLong(fit.start)} · {ticker}.NS {priceNote} {fmtLong(fit.end)} · industry {basisUnit}
             </div>
           </div>
-          <FitTiles fit={fit} />
+          <FitTiles fit={fit} mode={s.corr} />
         </div>
       </div>
 
@@ -44,7 +44,7 @@ export default function Ratio({ fit, s, ticker, basisUnit, priceNote = "close" }
         <div className="space-y-2 rounded-lg border bg-card p-4">
           <p className="text-sm font-medium text-foreground">Industry AUM vs. Share Price</p>
           <p className="text-xs text-muted-foreground">
-            Range, Moving avg, AUM-only avg and Levels come from the toolbar above and re-fit the Regression section too. Save as default stores them
+            Range, Moving avg, AUM-only avg and Correlation come from the toolbar above and re-fit the Regression section too. The fair-value line and ratio bands always use levels; the Correlation setting only changes the r and R² tiles. Save as default stores them
             for Ratio and Regression only; the Valuation Model keeps its own settings.
           </p>
           <div className="space-y-2">

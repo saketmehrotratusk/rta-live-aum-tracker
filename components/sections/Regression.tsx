@@ -67,7 +67,7 @@ export default function Regression({ fit, s, ticker, modelledN, priceNote = "clo
                 </p>
               )}
             </div>
-            <FitTiles fit={fit} />
+            <FitTiles fit={fit} mode={s.corr} />
           </div>
         </div>
 

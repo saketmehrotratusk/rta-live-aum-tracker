@@ -19,10 +19,29 @@ export interface FitSettings {
   range: Range;
   ma: number;
   aumOnly: boolean;
-  levels: boolean;
+  /** How the correlation tiles measure co-movement. The fair-value line is always fitted on levels. */
+  corr: CorrMode;
 }
 
-export const DEFAULT_FIT: FitSettings = { range: "3Y", ma: 10, aumOnly: true, levels: true };
+/**
+ * levels  = price vs AUM MA, raw values (trend-driven)
+ * daily   = day-to-day % change of price vs AUM MA
+ * monthly = month-on-month % change, month-end close vs month-end AUM (only month-ends are actual AUM)
+ */
+export type CorrMode = "levels" | "daily" | "monthly";
+export const CORR_MODES: { v: CorrMode; l: string }[] = [
+  { v: "levels", l: "Levels" },
+  { v: "daily", l: "Daily % chg" },
+  { v: "monthly", l: "Monthly % chg" },
+];
+
+/** Accept settings saved before the correlation mode existed ({ levels: boolean }). */
+export function normalizeFit(s: Partial<FitSettings> & { levels?: boolean }): FitSettings {
+  const corr: CorrMode = s.corr && CORR_MODES.some((m) => m.v === s.corr) ? s.corr : DEFAULT_FIT.corr;
+  return { range: s.range ?? DEFAULT_FIT.range, ma: s.ma ?? DEFAULT_FIT.ma, aumOnly: s.aumOnly ?? DEFAULT_FIT.aumOnly, corr };
+}
+
+export const DEFAULT_FIT: FitSettings = { range: "3Y", ma: 10, aumOnly: true, corr: "monthly" };
 
 export interface FitRow {
   d: string;
@@ -51,6 +70,7 @@ export interface Fit {
   b: number;
   rLevels: number;
   r2Levels: number;
+  corrN: number; // observations behind r (sessions, daily changes or monthly changes)
   modelNow: number;
   // fit tiles (levels or % chg per settings)
   r: number;
@@ -107,8 +127,21 @@ export function computeFit(all: Joined[], s: FitSettings): Fit | null {
   const mrNow = mr[mr.length - 1];
 
   let r: number;
-  if (s.levels) r = fit.r;
-  else r = corr(pctChanges(x), pctChanges(y));
+  let corrN = base.length;
+  if (s.corr === "levels") r = fit.r;
+  else if (s.corr === "daily") {
+    r = corr(pctChanges(x), pctChanges(y));
+    corrN = base.length - 1;
+  } else {
+    // month-end close vs month-end raw AUM (the actual anchor on month-end days)
+    const firstD = base[0].d;
+    const lastByMonth = new Map<string, { price: number; aum: number }>();
+    for (const row of all) if (row.d >= firstD) lastByMonth.set(row.d.slice(0, 7), { price: row.price, aum: row.aum });
+    const months = [...lastByMonth.keys()].sort();
+    const me = months.map((m) => lastByMonth.get(m)!);
+    r = me.length > 3 ? corr(pctChanges(me.map((v) => v.aum)), pctChanges(me.map((v) => v.price))) : NaN;
+    corrN = Math.max(0, me.length - 1);
+  }
 
   // Holdout: fit on the first 80%, score the last 20% against "price unchanged".
   const hN = Math.max(5, Math.round(base.length * 0.2));
@@ -137,6 +170,7 @@ export function computeFit(all: Joined[], s: FitSettings): Fit | null {
     b: fit.b,
     rLevels: fit.r,
     r2Levels: fit.r2,
+    corrN,
     modelNow: fit.a + fit.b * aumMaNow,
     r,
     r2: r * r,

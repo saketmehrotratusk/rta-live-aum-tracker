@@ -1,7 +1,7 @@
 "use client";
 import { useMemo, useState } from "react";
 import { BASES, BASIS_LABEL, BASIS_UNIT, joined, type Basis, type Dataset } from "@/lib/data";
-import { computeFit, DEFAULT_FIT, type FitSettings } from "@/lib/fit";
+import { computeFit, DEFAULT_FIT, normalizeFit, type FitSettings } from "@/lib/fit";
 import { usePersisted } from "@/lib/persist";
 import { fmtDow, inr } from "@/lib/stats";
 import AumSummary from "./sections/AumSummary";
@@ -64,7 +64,8 @@ export default function RtaAnalytics({ ds: stored }: { ds: Dataset }) {
   const [basisRaw, setBasis] = usePersisted<Basis>("basis.v3", "tot");
   const basis: Basis = BASES.includes(basisRaw) ? basisRaw : "tot";
   const [rail, setRail] = useState(false);
-  const [saved, setSaved] = usePersisted<{ s: FitSettings; at: string } | null>("fit.default", null);
+  const [savedRaw, setSaved] = usePersisted<{ s: FitSettings; at: string } | null>("fit.default", null);
+  const saved = savedRaw ? { ...savedRaw, s: normalizeFit(savedRaw.s) } : null; // older saves had { levels }
   const [fitS, setFitS] = useState<FitSettings | null>(null);
   const s = fitS ?? saved?.s ?? DEFAULT_FIT;
   const setFit = (p: Partial<FitSettings>) => setFitS({ ...s, ...p });
@@ -87,8 +88,8 @@ export default function RtaAnalytics({ ds: stored }: { ds: Dataset }) {
   const priceNote = isLive ? "live" : "close";
   const lastAum = ds.aum[ds.aum.length - 1][basis];
   const savedNote = saved
-    ? `On the saved settings (${saved.s.range} · ${saved.s.ma}D) · saved ${saved.at}`
-    : `On the default settings (${DEFAULT_FIT.range} · ${DEFAULT_FIT.ma}D)`;
+    ? `On the saved settings (${saved.s.range} · ${saved.s.ma}D · ${saved.s.corr}) · saved ${saved.at}`
+    : `On the default settings (${DEFAULT_FIT.range} · ${DEFAULT_FIT.ma}D · monthly % chg)`;
 
   const showFitBar = section === "ratio" || section === "regression";
 
