@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { BASES, BASIS_LABEL, BASIS_UNIT, joined, type Basis, type Dataset } from "@/lib/data";
 import { computeFit, type FitSettings } from "@/lib/fit";
-import { describeView, sameView, type DashboardView, type SavedView, type Section } from "@/lib/view";
+import { describeView, sameView, type CompanyKey, type DashboardView, type SavedView, type Section } from "@/lib/view";
 import type { SavedValuation, ValuationConfig } from "@/lib/valuation";
 import { fmtDow, inr } from "@/lib/stats";
 import AumSummary from "./sections/AumSummary";
@@ -50,14 +50,27 @@ const TITLES: Record<Section, string> = {
   valuation: "Valuation Model",
 };
 
-// RTAs tracked. KFin follows once its data is loaded.
-const RTAS = [
-  { key: "CAMS", ready: true },
-  { key: "KFINTECH", ready: false },
-];
+/** Last price and day change for an RTA tab (live price vs Yahoo's previous close in market hours). */
+function tabQuote(d: Dataset, live: ReturnType<typeof useLive>) {
+  const { ds } = withLive(d, live);
+  const last = ds.prices[ds.prices.length - 1];
+  const prev = ds.prices[ds.prices.length - 2];
+  const q = live.status === "ok" && live.d === last.d ? live.quotes[ds.company.key] : undefined;
+  return { last: last.c, chg: q?.prevClose ? last.c / q.prevClose - 1 : last.c / prev.c - 1 };
+}
 
-export default function RtaAnalytics({ ds: stored, defaultView, valuation }: { ds: Dataset; defaultView: SavedView; valuation: SavedValuation }) {
+export default function RtaAnalytics({
+  datasets,
+  defaultView,
+  valuations,
+}: {
+  datasets: Dataset[];
+  defaultView: SavedView;
+  valuations: Record<string, SavedValuation>;
+}) {
   const live = useLive();
+  const [company, setCompany] = useState<CompanyKey>(defaultView.company);
+  const stored = datasets.find((d) => d.company.key === company) ?? datasets[0];
   const { ds, isLive } = useMemo(() => withLive(stored, live), [stored, live]);
   // Every visitor starts from the shared default view; Save makes the current view the default for everyone.
   const [saved, setSavedView] = useState<SavedView>(defaultView);
@@ -65,12 +78,14 @@ export default function RtaAnalytics({ ds: stored, defaultView, valuation }: { d
   const [basis, setBasis] = useState<Basis>(defaultView.basis);
   const [s, setFitS] = useState<FitSettings>(defaultView.fit);
   const [rail, setRail] = useState(false);
-  // Valuation Model inputs: shared saved copy + this screen's working copy (kept across section switches)
-  const [valSaved, setValSaved] = useState<SavedValuation>(valuation);
-  const [valCfg, setValCfgState] = useState<ValuationConfig>(valuation);
-  const setValCfg = (f: (c: ValuationConfig) => ValuationConfig) => setValCfgState((c) => f(c));
+  // Valuation Model inputs per RTA: shared saved copy + this screen's working copy (kept across section/RTA switches)
+  const [valSavedAll, setValSavedAll] = useState<Record<string, SavedValuation>>(valuations);
+  const [valCfgAll, setValCfgAll] = useState<Record<string, ValuationConfig>>(valuations);
+  const valSaved = valSavedAll[company];
+  const valCfg = valCfgAll[company];
+  const setValCfg = (f: (c: ValuationConfig) => ValuationConfig) => setValCfgAll((all) => ({ ...all, [company]: f(all[company]) }));
   const setFit = (p: Partial<FitSettings>) => setFitS({ ...s, ...p });
-  const current: DashboardView = { basis, section, fit: s };
+  const current: DashboardView = { company, basis, section, fit: s };
   const dirty = !sameView(current, saved);
   const [saving, setSaving] = useState(false);
   const [saveMsg, setSaveMsg] = useState<string | null>(null);
@@ -202,29 +217,29 @@ export default function RtaAnalytics({ ds: stored, defaultView, valuation }: { d
         <div className="aa-body">
           <div className="pl-ledger">
             <div className="pl-tabs" role="tablist" aria-label="RTA">
-              {RTAS.map((r) => (
-                <button
-                  key={r.key}
-                  type="button"
-                  role="tab"
-                  aria-selected={r.key === ds.company.key}
-                  tabIndex={r.key === ds.company.key ? 0 : -1}
-                  disabled={!r.ready}
-                  title={r.ready ? undefined : "Coming next"}
-                  className={`pl-tab${r.key === ds.company.key ? " is-active" : ""}`}
-                  style={r.ready ? undefined : { opacity: 0.5, cursor: "not-allowed" }}
-                >
-                  {r.key}
-                  {r.ready ? (
+              {datasets.map((d) => {
+                const key = d.company.key as CompanyKey;
+                const on = key === company;
+                const t = on ? { last: last.c, chg: dayChg } : tabQuote(d, live);
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    role="tab"
+                    aria-selected={on}
+                    tabIndex={on ? 0 : -1}
+                    title={d.company.name}
+                    className={`pl-tab${on ? " is-active" : ""}`}
+                    onClick={() => setCompany(key)}
+                  >
+                    {d.company.ticker}
                     <span className="pl-tab-px">
-                      ₹{inr(last.c, 2)}
-                      <span className={`pl-tab-chg ${dayChg >= 0 ? "pl-tab-chg--pos" : "pl-tab-chg--neg"}`}>{(dayChg * 100).toFixed(1)}%</span>
+                      ₹{inr(t.last, 2)}
+                      <span className={`pl-tab-chg ${t.chg >= 0 ? "pl-tab-chg--pos" : "pl-tab-chg--neg"}`}>{(t.chg * 100).toFixed(1)}%</span>
                     </span>
-                  ) : (
-                    <span className="pl-tab-px">Coming next</span>
-                  )}
-                </button>
-              ))}
+                  </button>
+                );
+              })}
             </div>
 
             {showFitBar && (
@@ -251,8 +266,8 @@ export default function RtaAnalytics({ ds: stored, defaultView, valuation }: { d
                 setCfg={setValCfg}
                 saved={valSaved}
                 onSaved={(v) => {
-                  setValSaved(v);
-                  setValCfgState(v);
+                  setValSavedAll((all) => ({ ...all, [company]: v }));
+                  setValCfgAll((all) => ({ ...all, [company]: v }));
                 }}
               />
             )}
