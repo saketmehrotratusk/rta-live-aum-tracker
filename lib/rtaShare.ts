@@ -1,0 +1,52 @@
+// RTA mutual fund AUM market share, quarterly (Q1 FY23 to Q2 FY27). Static research data, not saved settings.
+//
+// Reported AAUM: each RTA's quarterly average MF AUM serviced, as charted in Motilal Oswal (MOFSL) result updates:
+//   CAMS-20250130-MOSL-RU-PG012, KFIN-20250124-MOSL-RU-PG010 (Q1 FY23, and the overlap Q2 FY23 to Q3 FY25 agrees),
+//   CAMS-20261030-MOFSL-RU-PG010, KFIN-20261027-MOFSL-RU-PG012 (Q2 FY23 to Q2 FY27). ₹ lakh Cr (= INR trillion).
+// Industry and bottom-up: AMFI "Average AUM, fund-wise" (amfiindia.com/api/average-aum-fundwise), quarterly average AUM
+//   excluding domestic fund of funds, summed over every fund house (₹ Cr). Bottom-up assigns each fund house to its RTA
+//   with lib/amcRta.ts (AMFI member pages, as of Nov-2026); fund houses not in that list are "unmapped".
+import type { RtaKey } from "./quarterly";
+
+export interface ShareQuarter {
+  q: string; // fiscal quarter, e.g. "Q2FY27"
+  period: string; // AMFI period label (calendar months)
+  reported: Record<RtaKey, number>; // MOFSL-charted MF AAUM serviced, ₹ lakh Cr
+  equityPct: Record<RtaKey, number>; // equity % of that AAUM (MOFSL)
+  industryCr: number; // AMFI industry AAUM, ₹ Cr
+  bottomUpCr: Record<RtaKey, number>; // AMFI AAUM of the fund houses each RTA services, ₹ Cr
+  unmappedCr: number; // AMFI AAUM of fund houses with no RTA in lib/amcRta.ts
+  unmapped: string[];
+}
+
+export const RTA_SHARE: ShareQuarter[] = [
+  { q: "Q1FY23", period: "April - June 2022", reported: { CAMS: 26.2, KFINTECH: 11.8 }, equityPct: { CAMS: 43.1, KFINTECH: 54 }, industryCr: 3773664, bottomUpCr: { CAMS: 2524315, KFINTECH: 1172523 }, unmappedCr: 76827, unmapped: ["IDBI Mutual Fund", "IL&FS Mutual Fund (IDF)", "L&T Mutual Fund"] },
+  { q: "Q2FY23", period: "July - September 2022", reported: { CAMS: 27.1, KFINTECH: 12.3 }, equityPct: { CAMS: 45.0, KFINTECH: 56 }, industryCr: 3904780, bottomUpCr: { CAMS: 2604437, KFINTECH: 1223457 }, unmappedCr: 76886, unmapped: ["IDBI Mutual Fund", "IL&FS Mutual Fund (IDF)", "L&T Mutual Fund"] },
+  { q: "Q3FY23", period: "October - December 2022", reported: { CAMS: 27.8, KFINTECH: 12.7 }, equityPct: { CAMS: 46.4, KFINTECH: 56 }, industryCr: 4026068, bottomUpCr: { CAMS: 2752619, KFINTECH: 1268127 }, unmappedCr: 5322, unmapped: ["IDBI Mutual Fund", "IL&FS Mutual Fund (IDF)"] },
+  { q: "Q4FY23", period: "January - March 2023", reported: { CAMS: 28.0, KFINTECH: 12.8 }, equityPct: { CAMS: 44.3, KFINTECH: 55 }, industryCr: 4050449, bottomUpCr: { CAMS: 2771059, KFINTECH: 1274366 }, unmappedCr: 5024, unmapped: ["IDBI Mutual Fund", "IL&FS Mutual Fund (IDF)"] },
+  { q: "Q1FY24", period: "April - June 2023", reported: { CAMS: 30.0, KFINTECH: 13.5 }, equityPct: { CAMS: 46.3, KFINTECH: 55 }, industryCr: 4309512, bottomUpCr: { CAMS: 2959308, KFINTECH: 1345127 }, unmappedCr: 5077, unmapped: ["IDBI Mutual Fund", "IL&FS Mutual Fund (IDF)"] },
+  { q: "Q2FY24", period: "July - September 2023", reported: { CAMS: 32.5, KFINTECH: 14.8 }, equityPct: { CAMS: 47.7, KFINTECH: 55 }, industryCr: 4699272, bottomUpCr: { CAMS: 3216316, KFINTECH: 1481445 }, unmappedCr: 1511, unmapped: ["IL&FS Mutual Fund (IDF)"] },
+  { q: "Q3FY24", period: "October - December 2023", reported: { CAMS: 34.0, KFINTECH: 15.6 }, equityPct: { CAMS: 49.8, KFINTECH: 57 }, industryCr: 4922564, bottomUpCr: { CAMS: 3356843, KFINTECH: 1564136 }, unmappedCr: 1585, unmapped: ["IL&FS Mutual Fund (IDF)"] },
+  { q: "Q4FY24", period: "January - March 2024", reported: { CAMS: 37.2, KFINTECH: 17.4 }, equityPct: { CAMS: 51.9, KFINTECH: 58 }, industryCr: 5413114, bottomUpCr: { CAMS: 3676818, KFINTECH: 1734679 }, unmappedCr: 1617, unmapped: ["IL&FS Mutual Fund (IDF)"] },
+  { q: "Q1FY25", period: "April - June 2024", reported: { CAMS: 40.3, KFINTECH: 19.1 }, equityPct: { CAMS: 53.3, KFINTECH: 59 }, industryCr: 5896502, bottomUpCr: { CAMS: 3990200, KFINTECH: 1905263 }, unmappedCr: 1040, unmapped: ["IL&FS Mutual Fund (IDF)"] },
+  { q: "Q2FY25", period: "July - September 2024", reported: { CAMS: 44.8, KFINTECH: 21.4 }, equityPct: { CAMS: 55.4, KFINTECH: 60 }, industryCr: 6622315, bottomUpCr: { CAMS: 4479610, KFINTECH: 2141642 }, unmappedCr: 1062, unmapped: ["IL&FS Mutual Fund (IDF)"] },
+  { q: "Q3FY25", period: "October - December 2024", reported: { CAMS: 46.3, KFINTECH: 22.3 }, equityPct: { CAMS: 55.3, KFINTECH: 59 }, industryCr: 6861691, bottomUpCr: { CAMS: 4628365, KFINTECH: 2232243 }, unmappedCr: 1084, unmapped: ["IL&FS Mutual Fund (IDF)"] },
+  { q: "Q4FY25", period: "January - March 2025", reported: { CAMS: 45.6, KFINTECH: 21.9 }, equityPct: { CAMS: 54.4, KFINTECH: 58 }, industryCr: 6742261, bottomUpCr: { CAMS: 4558293, KFINTECH: 2182846 }, unmappedCr: 1122, unmapped: ["Angel One Mutual Fund", "IL&FS Mutual Fund (IDF)"] },
+  { q: "Q1FY26", period: "April - June 2025", reported: { CAMS: 48.7, KFINTECH: 23.5 }, equityPct: { CAMS: 54.8, KFINTECH: 58 }, industryCr: 7213747, bottomUpCr: { CAMS: 4870282, KFINTECH: 2342407 }, unmappedCr: 1057, unmapped: ["Angel One Mutual Fund", "IL&FS Mutual Fund (IDF)"] },
+  { q: "Q2FY26", period: "July - September 2025", reported: { CAMS: 52.1, KFINTECH: 25.0 }, equityPct: { CAMS: 55.1, KFINTECH: 58 }, industryCr: 7714204, bottomUpCr: { CAMS: 5211539, KFINTECH: 2501426 }, unmappedCr: 1238, unmapped: ["Angel One Mutual Fund", "IL&FS Mutual Fund (IDF)"] },
+  { q: "Q3FY26", period: "October - December 2025", reported: { CAMS: 54.7, KFINTECH: 26.4 }, equityPct: { CAMS: 55.6, KFINTECH: 58 }, industryCr: 8100941, bottomUpCr: { CAMS: 5466869, KFINTECH: 2632698 }, unmappedCr: 1374, unmapped: ["Angel One Mutual Fund", "Choice Mutual Fund", "IL&FS Mutual Fund (IDF)"] },
+  { q: "Q4FY26", period: "January - March 2026", reported: { CAMS: 55.1, KFINTECH: 26.4 }, equityPct: { CAMS: 55.4, KFINTECH: 57 }, industryCr: 8153966, bottomUpCr: { CAMS: 5514343, KFINTECH: 2638224 }, unmappedCr: 1400, unmapped: ["Angel One Mutual Fund", "Choice Mutual Fund", "IL&FS Mutual Fund (IDF)"] },
+  { q: "Q1FY27", period: "April - June 2026", reported: { CAMS: 56.0, KFINTECH: 27.3 }, equityPct: { CAMS: 56.1, KFINTECH: 57 }, industryCr: 8314467, bottomUpCr: { CAMS: 5588256, KFINTECH: 2724633 }, unmappedCr: 1579, unmapped: ["Angel One Mutual Fund", "Choice Mutual Fund", "IL&FS Mutual Fund (IDF)"] },
+  { q: "Q2FY27", period: "July - September 2026", reported: { CAMS: 58.4, KFINTECH: 28.8 }, equityPct: { CAMS: 56.8, KFINTECH: 58 }, industryCr: 8721848, bottomUpCr: { CAMS: 5839360, KFINTECH: 2880523 }, unmappedCr: 1965, unmapped: ["Angel One Mutual Fund", "ASK MUTUAL FUND", "Choice Mutual Fund", "IL&FS Mutual Fund (IDF)", "Lakshya Mutual Fund", "Monarch Mutual Fund"] },
+];
+
+/** Statements in the MOFSL reports, for cross-checking the computed shares. */
+export const MOSL_QUOTES: Record<RtaKey, { q: string; text: string; src: string }[]> = {
+  CAMS: [{ q: "Q2FY27", text: "AAUM ₹58.4 lakh Cr, market share maintained at ~67%; equity mix 56.9%", src: "MOFSL CAMS result update, 30-Oct-2026" }],
+  KFINTECH: [
+    { q: "Q3FY25", text: "Equity MF AAUM ₹13.3 lakh Cr, equity market share 33.4% (33.5% in Q3FY24)", src: "MOSL KFintech result update, 24-Jan-2025" },
+    { q: "Q2FY27", text: "MF AAUM ₹28.8 lakh Cr; equity AAUM ~₹16.7 lakh Cr, equity market share 32.8% (33.0% in Q2FY26)", src: "MOFSL KFintech result update, 27-Oct-2026" },
+  ],
+};
+
+export const AMFI_AAUM_API = "https://www.amfiindia.com/api/average-aum-fundwise";
