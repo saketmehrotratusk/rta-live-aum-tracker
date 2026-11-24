@@ -21,7 +21,7 @@ import DebtRate from "./DebtRate";
 import { useLive } from "@/lib/useLive";
 import { withLive } from "@/lib/live";
 
-const NAV: { key: Section; label: string; icon: React.ReactNode }[] = [
+const NAV: { key: Section; label: string; icon: React.ReactNode; grey?: boolean }[] = [
   {
     key: "summary",
     label: "AUM Summary",
@@ -33,28 +33,6 @@ const NAV: { key: Section; label: string; icon: React.ReactNode }[] = [
     ),
   },
   { key: "predictor", label: "AUM Predictor", icon: <path d="M2 12h4l3-7 4 14 3-7h6" /> },
-  {
-    key: "quarters",
-    label: "Quarter Predictor",
-    icon: (
-      <>
-        <rect x="3" y="5" width="18" height="16" />
-        <path d="M3 10h18M8 3v4M16 3v4M8 15h3M13 15h3" />
-      </>
-    ),
-  },
-  {
-    key: "amcs",
-    label: "AMC Mapping",
-    icon: (
-      <>
-        <circle cx="6" cy="12" r="2.5" />
-        <circle cx="18" cy="6" r="2.5" />
-        <circle cx="18" cy="18" r="2.5" />
-        <path d="M8.3 11l7.4-4M8.3 13l7.4 4" />
-      </>
-    ),
-  },
   {
     key: "ratio",
     label: "Ratio",
@@ -68,6 +46,30 @@ const NAV: { key: Section; label: string; icon: React.ReactNode }[] = [
   },
   { key: "regression", label: "Regression", icon: <path d="M3 17l6-6 4 4 8-8M15 7h6v6" /> },
   { key: "valuation", label: "Valuation Model", icon: <path d="M12 2l9 5v10l-9 5-9-5V7z" /> },
+  {
+    key: "quarters",
+    label: "Quarter Predictor",
+    grey: true,
+    icon: (
+      <>
+        <rect x="3" y="5" width="18" height="16" />
+        <path d="M3 10h18M8 3v4M16 3v4M8 15h3M13 15h3" />
+      </>
+    ),
+  },
+  {
+    key: "amcs",
+    label: "AMC Mapping",
+    grey: true,
+    icon: (
+      <>
+        <circle cx="6" cy="12" r="2.5" />
+        <circle cx="18" cy="6" r="2.5" />
+        <circle cx="18" cy="18" r="2.5" />
+        <path d="M8.3 11l7.4-4M8.3 13l7.4 4" />
+      </>
+    ),
+  },
 ];
 
 const TITLES: Record<Section, string> = {
@@ -207,7 +209,7 @@ export default function RtaAnalytics({
           <ul className="aa-nav">
             {NAV.map((n) => (
               <li key={n.key}>
-                <button type="button" className="aa-nav-btn" aria-current={section === n.key ? "page" : undefined} onClick={() => setSection(n.key)}>
+                <button type="button" className={`aa-nav-btn${n.grey ? " is-grey" : ""}`} aria-current={section === n.key ? "page" : undefined} onClick={() => setSection(n.key)}>
                   <svg viewBox="0 0 24 24" aria-hidden="true">
                     {n.icon}
                   </svg>

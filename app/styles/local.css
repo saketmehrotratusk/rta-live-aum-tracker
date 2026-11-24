@@ -198,3 +198,8 @@ body {
 .aa .ss-del:focus-visible { outline: 2px solid var(--pl-color-primary); }
 .aa .amc-src { text-align: left !important; white-space: normal !important; font-size: 12px; }
 .aa .amc-src a { color: var(--pl-color-primary); text-decoration: underline; }
+
+/* Quarter Predictor and AMC Mapping: secondary tabs, shown in grey */
+.aa-nav-btn.is-grey{background:#ececea;color:#8a8d93;border-color:#dcdcd8}
+.aa-nav-btn.is-grey:hover{color:#55585f}
+.aa-nav-btn.is-grey[aria-current=page]{background:#6b6e75;color:#fff;border-color:#6b6e75}
