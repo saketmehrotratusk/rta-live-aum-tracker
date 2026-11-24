@@ -278,7 +278,7 @@ export default function RtaAnalytics({
             {section === "regression" && fit && <Regression fit={fit} s={s} ticker={ds.company.ticker} modelledN={modelledN} priceNote={priceNote} />}
             {section === "predictor" && <Predictor all={all} s={s} basisUnit={BASIS_UNIT[basis]} company={company} marketShare={msSaved} onShareSaved={setMsSaved} />}
             {section === "quarters" && (
-              <QuarterPredictor all={all} basisUnit={BASIS_UNIT[basis]} company={company} marketShare={msSaved} forecast={fcSaved} onSaved={setFcSaved} />
+              <QuarterPredictor all={all} aumRows={ds.aum} basis={basis} basisUnit={BASIS_UNIT[basis]} company={company} marketShare={msSaved} forecast={fcSaved} onSaved={setFcSaved} />
             )}
             {section === "valuation" && (
               <Valuation

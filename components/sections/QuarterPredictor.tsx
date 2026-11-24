@@ -1,11 +1,12 @@
 "use client";
 import { useMemo, useState, type ReactNode } from "react";
-import type { Joined } from "@/lib/data";
-import { parseForecast, type Forecast, type SavedForecast } from "@/lib/forecast";
+import type { AumRow, Basis, Joined } from "@/lib/data";
+import { parseForecast, type AumMethod, type Forecast, type SavedForecast } from "@/lib/forecast";
 import { shareOf, type SavedMarketShare } from "@/lib/marketShare";
 import { CAMS_BELOW, mfRev, otherRev, QUARTERLY_SOURCE, QUARTERS, quarterAvg, quarterMonths, qShare, RTAS, totalRev, type Quarter, type RtaKey } from "@/lib/quarterly";
 import { fmtShort, inr, mean } from "@/lib/stats";
 import { Band } from "../ui";
+import AnnualPredictor from "./AnnualPredictor";
 
 const DAY = 86400000;
 const addMonths = (end: string, k: number) => {
@@ -34,7 +35,7 @@ function weekdaysAfter(from: string, end: string) {
   return out;
 }
 
-interface Col {
+export interface Col {
   key: string;
   label: string;
   sub: string;
@@ -58,6 +59,8 @@ interface Col {
 
 export default function QuarterPredictor({
   all,
+  aumRows,
+  basis,
   basisUnit,
   company,
   marketShare,
@@ -65,6 +68,8 @@ export default function QuarterPredictor({
   onSaved,
 }: {
   all: Joined[];
+  aumRows: AumRow[];
+  basis: Basis;
   basisUnit: string;
   company: string;
   marketShare: SavedMarketShare;
@@ -81,12 +86,23 @@ export default function QuarterPredictor({
   const [msg, setMsg] = useState<string | null>(null);
   const valid = parseForecast(fc);
   const dirty = JSON.stringify(valid) !== JSON.stringify(parseForecast(forecast));
-  const field = (k: string, v: number) => txt[k] ?? String(v);
+  const field = (k: string, v: number | null) => txt[k] ?? (v == null ? "" : String(v));
   const edit = (k: string, v: string, set: (n: number) => Forecast) => {
     setTxt((t) => ({ ...t, [k]: v }));
     setMsg(null);
-    const n = Number(v);
+    const n = Number(v.replace(/,/g, ""));
     if (v.trim() !== "" && Number.isFinite(n)) setFc(set(n));
+  };
+  const editNullable = (k: string, v: string, set: (n: number | null) => Forecast) => {
+    setTxt((t) => ({ ...t, [k]: v }));
+    setMsg(null);
+    const n = Number(v.replace(/,/g, ""));
+    if (v.trim() === "") setFc(set(null));
+    else if (Number.isFinite(n) && n > 0) setFc(set(n));
+  };
+  const setMethod = (m: AumMethod) => {
+    setMsg(null);
+    setFc((f) => ({ ...f, annual: { ...f.annual, method: m } }));
   };
   async function save() {
     setSaving(true);
@@ -264,16 +280,20 @@ export default function QuarterPredictor({
       : []),
   ];
 
+  const saveBar = (
+    <span className="vm-savebar">
+      <span className="vm-savenote">{msg ?? (!valid ? "Check the inputs" : dirty ? "Unsaved changes" : savedAtTxt ? `Saved for everyone · ${savedAtTxt}` : "Default inputs")}</span>
+      <button type="button" className="vm-savebtn" disabled={!dirty || !valid || saving} onClick={save}>
+        {saving ? "Saving..." : "Save"}
+      </button>
+    </span>
+  );
+
   return (
     <div className="aa-stack">
       <section className="pl-panel" aria-label="Quarter predictor">
         <Band title={`${name} · ${q3.col.label.replace("E", "")}, ${proj[1].col.label.replace("E", "")} and ${fyCur?.label ?? "FY"}`} unit="₹ Cr · actual quarters from the file, estimates from today's AUM">
-          <span className="vm-savebar">
-            <span className="vm-savenote">{msg ?? (!valid ? "Check the inputs" : dirty ? "Unsaved changes" : savedAtTxt ? `Saved for everyone · ${savedAtTxt}` : "Default inputs")}</span>
-            <button type="button" className="vm-savebtn" disabled={!dirty || !valid || saving} onClick={save}>
-              {saving ? "Saving..." : "Save"}
-            </button>
-          </span>
+          {saveBar}
         </Band>
         <div className="aa-controls">
           {inputs.map(([k, label, v, set]) => (
@@ -343,6 +363,25 @@ export default function QuarterPredictor({
             " * KFintech's file has no quarterly opex excluding depreciation, so its reported FY27 quarters use the opex input as an estimate and FY26 EBITDA is not shown."}
         </p>
       </section>
+      {fyCur && (
+        <AnnualPredictor
+          cur={cur}
+          name={name}
+          basis={basis}
+          basisUnit={basisUnit}
+          aumRows={aumRows}
+          fy26={fyPrev}
+          fy27={fyCur}
+          q4Aum={proj[1].col.aum}
+          shares={model.shares}
+          fc={fc}
+          field={field}
+          edit={edit}
+          editNullable={editNullable}
+          setMethod={setMethod}
+          saveBar={saveBar}
+        />
+      )}
     </div>
   );
 }

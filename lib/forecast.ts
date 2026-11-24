@@ -8,7 +8,30 @@ export interface Forecast {
   otherIncQ: { CAMS: number; KFINTECH: number }; // other income, ₹ Cr a quarter
   interestQ: { CAMS: number; KFINTECH: number }; // interest, ₹ Cr a quarter
   taxPct: { CAMS: number; KFINTECH: number }; // tax rate, %
+  annual: Annual;
 }
+
+// Annual predictor (FY28E–FY30E) assumptions.
+export const AUM_METHODS = ["nifty", "growth", "target"] as const;
+export type AumMethod = (typeof AUM_METHODS)[number];
+export const ANNUAL_YEARS = [28, 29, 30] as const;
+export interface AnnualCo {
+  shareChgPp: number; // market share change, percentage points a year
+  yieldChgY: number; // MF yield change, % a year
+  otherGrowthY: number; // other (non-AUM) revenue growth, % a year
+  opexGrowthY: number; // opex growth, % a year
+  depGrowthY: number; // depreciation growth, % a year
+}
+export interface Annual {
+  method: AumMethod;
+  nifty: (number | null)[]; // NIFTY 500 at end-March FY27..FY30 (null = today's level +12% a year)
+  flowPct: number; // net inflows into the NIFTY-linked AUM, % of AUM a year
+  debtGrowth: number; // debt AUM growth, % a year (Total basis)
+  growth: number; // simple AUM growth, % a year
+  target: (number | null)[]; // industry AUM at end-March FY28..FY30, ₹ Cr (null = +15% a year)
+  co: { CAMS: AnnualCo; KFINTECH: AnnualCo };
+}
+
 export interface SavedForecast extends Forecast {
   savedAt: string | null;
 }
@@ -22,6 +45,18 @@ export const DEFAULT_FORECAST: Forecast = {
   otherIncQ: { CAMS: 14, KFINTECH: 0 },
   interestQ: { CAMS: 1, KFINTECH: 0 },
   taxPct: { CAMS: 25, KFINTECH: 25 },
+  annual: {
+    method: "nifty",
+    nifty: [null, null, null, null],
+    flowPct: 6,
+    debtGrowth: 8,
+    growth: 15,
+    target: [null, null, null],
+    co: {
+      CAMS: { shareChgPp: -0.5, yieldChgY: -3.5, otherGrowthY: 12, opexGrowthY: 10, depGrowthY: 6 },
+      KFINTECH: { shareChgPp: 0.5, yieldChgY: -3.5, otherGrowthY: 12, opexGrowthY: 10, depGrowthY: 6 },
+    },
+  },
 };
 
 const n = (v: unknown, lo: number, hi: number) => (typeof v === "number" && Number.isFinite(v) && v >= lo && v <= hi ? v : null);
@@ -41,6 +76,35 @@ export function parseForecast(v: unknown): Forecast | null {
   const opt = (x: unknown, d: { CAMS: number; KFINTECH: number }, hi: number) => (x === undefined ? d : pair(x, 0, hi));
   const depY = opt(o.depY, DEFAULT_FORECAST.depY, 1e5), otherIncQ = opt(o.otherIncQ, DEFAULT_FORECAST.otherIncQ, 1e5);
   const interestQ = opt(o.interestQ, DEFAULT_FORECAST.interestQ, 1e5), taxPct = opt(o.taxPct, DEFAULT_FORECAST.taxPct, 60);
-  if (aumGrowth == null || yieldChgQ == null || !otherGrowthQ || !opexGrowthQ || !depY || !otherIncQ || !interestQ || !taxPct) return null;
-  return { aumGrowth, yieldChgQ, otherGrowthQ, opexGrowthQ, depY, otherIncQ, interestQ, taxPct };
+  const annual = o.annual === undefined ? DEFAULT_FORECAST.annual : parseAnnual(o.annual);
+  if (aumGrowth == null || yieldChgQ == null || !otherGrowthQ || !opexGrowthQ || !depY || !otherIncQ || !interestQ || !taxPct || !annual) return null;
+  return { aumGrowth, yieldChgQ, otherGrowthQ, opexGrowthQ, depY, otherIncQ, interestQ, taxPct, annual };
+}
+
+function parseAnnual(v: unknown): Annual | null {
+  if (!v || typeof v !== "object") return null;
+  const o = v as Record<string, unknown>;
+  const method = AUM_METHODS.find((m) => m === o.method);
+  const levels = (x: unknown, len: number, hi: number) => {
+    if (!Array.isArray(x) || x.length !== len) return null;
+    const out = x.map((y) => (y === null ? null : n(y, 1, hi)));
+    return out.some((y, i) => y === null && x[i] !== null) ? null : out;
+  };
+  const nifty = levels(o.nifty, 4, 1e6), target = levels(o.target, 3, 1e9);
+  const flowPct = n(o.flowPct, -50, 100), debtGrowth = n(o.debtGrowth, -50, 100), growth = n(o.growth, -50, 100);
+  const coIn = (o.co ?? {}) as Record<string, unknown>;
+  const one = (x: unknown): AnnualCo | null => {
+    const c = (x ?? {}) as Record<string, unknown>;
+    const r = {
+      shareChgPp: n(c.shareChgPp, -20, 20),
+      yieldChgY: n(c.yieldChgY, -50, 50),
+      otherGrowthY: n(c.otherGrowthY, -50, 200),
+      opexGrowthY: n(c.opexGrowthY, -50, 200),
+      depGrowthY: n(c.depGrowthY, -50, 200),
+    };
+    return Object.values(r).some((y) => y == null) ? null : (r as AnnualCo);
+  };
+  const cams = one(coIn.CAMS), kfin = one(coIn.KFINTECH);
+  if (!method || !nifty || !target || flowPct == null || debtGrowth == null || growth == null || !cams || !kfin) return null;
+  return { method, nifty, flowPct, debtGrowth, growth, target, co: { CAMS: cams, KFINTECH: kfin } };
 }
