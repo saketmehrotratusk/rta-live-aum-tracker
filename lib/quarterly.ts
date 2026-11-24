@@ -61,3 +61,23 @@ export function quarterYield(all: Joined[], q: Quarter, k: RtaKey) {
   const avg = quarterAvg(all, q.end);
   return avg ? ((mfRev(q, k) * 4) / (avg * qShare(q, k))) * 1e4 : null;
 }
+
+/** CAMS below-EBITDA lines by quarter-end (consolidated, ₹ Cr; from the quarterly results table the user shared). */
+export interface BelowLine {
+  oi: number; // other income
+  int: number; // interest
+  dep: number; // depreciation
+  pbt: number;
+  tax: number; // tax rate, %
+  pat: number; // net profit
+  eps: number; // ₹
+}
+export const CAMS_BELOW: Record<string, BelowLine> = {
+  "2025-03": { oi: 13, int: 2, dep: 23, pbt: 148, tax: 24, pat: 113, eps: 4.61 },
+  "2025-06": { oi: 13, int: 2, dep: 21, pbt: 144, tax: 25, pat: 108, eps: 4.41 },
+  "2025-09": { oi: 12, int: 2, dep: 25, pbt: 153, tax: 26, pat: 114, eps: 4.64 },
+  "2025-12": { oi: 13, int: 2, dep: 25, pbt: 165, tax: 24, pat: 125, eps: 5.07 },
+  "2026-03": { oi: 13, int: 2, dep: 28, pbt: 166, tax: 24, pat: 125, eps: 5.1 },
+  "2026-06": { oi: 17, int: 1, dep: 25, pbt: 173, tax: 27, pat: 127, eps: 5.16 },
+  "2026-09": { oi: 14, int: 1, dep: 28, pbt: 174, tax: 25, pat: 131, eps: 5.29 },
+};

@@ -3,7 +3,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import type { Joined } from "@/lib/data";
 import { parseForecast, type Forecast, type SavedForecast } from "@/lib/forecast";
 import { shareOf, type SavedMarketShare } from "@/lib/marketShare";
-import { mfRev, otherRev, QUARTERLY_SOURCE, QUARTERS, quarterAvg, quarterMonths, qShare, RTAS, totalRev, type Quarter, type RtaKey } from "@/lib/quarterly";
+import { CAMS_BELOW, mfRev, otherRev, QUARTERLY_SOURCE, QUARTERS, quarterAvg, quarterMonths, qShare, RTAS, totalRev, type Quarter, type RtaKey } from "@/lib/quarterly";
 import { fmtShort, inr, mean } from "@/lib/stats";
 import { Band } from "../ui";
 
@@ -47,6 +47,13 @@ interface Col {
   opex: number | null;
   opexEst: boolean;
   ebitda: number | null;
+  // below EBITDA (CAMS)
+  oi: number | null;
+  int: number | null;
+  dep: number | null;
+  pbt: number | null;
+  pat: number | null;
+  eps: number | null;
 }
 
 export default function QuarterPredictor({
@@ -109,6 +116,16 @@ export default function QuarterPredictor({
     const yc = fc.yieldChgQ / 100;
     const og = fc.otherGrowthQ[cur] / 100;
     const xg = fc.opexGrowthQ[cur] / 100;
+    // Shares from the latest reported PAT / EPS (CAMS); below-EBITDA lines from the inputs.
+    const lastBelow = CAMS_BELOW[lastQ.end];
+    const shares = lastBelow ? lastBelow.pat / lastBelow.eps : null;
+    const below = (ebitda: number) => {
+      if (cur !== "CAMS") return { oi: null, int: null, dep: null, pbt: null, pat: null, eps: null };
+      const oi = fc.otherIncQ[cur], int = fc.interestQ[cur], dep = fc.depY[cur] / 4;
+      const pbt = ebitda + oi - int - dep;
+      const pat = pbt * (1 - fc.taxPct[cur] / 100);
+      return { oi, int, dep, pbt, pat, eps: shares ? pat / shares : null };
+    };
 
     // Projected quarters: the two after the last reported one (Q3 and Q4 FY27).
     const proj = [1, 2].map((k) => {
@@ -125,7 +142,7 @@ export default function QuarterPredictor({
       const total = mf + other;
       const opex = opexQ * Math.pow(1 + xg, k - 1);
       return {
-        col: { key: end, label: `${fyLabel(end)}E`, sub: monTxt(end), est: true, aum, share, mf, other, total, opex, opexEst: false, ebitda: total - opex } as Col,
+        col: { key: end, label: `${fyLabel(end)}E`, sub: monTxt(end), est: true, aum, share, mf, other, total, opex, opexEst: false, ebitda: total - opex, ...below(total - opex) } as Col,
         actualN: actual.length,
         futureN: future.length,
         actualAvg: actual.length ? mean(actual.map((r) => r.aum)) : null,
@@ -154,6 +171,9 @@ export default function QuarterPredictor({
         opex,
         opexEst: !isCams && opex != null,
         ebitda: isCams ? q.CAMS.ebitda : opex == null ? null : total - opex,
+        ...(isCams && CAMS_BELOW[q.end]
+          ? CAMS_BELOW[q.end]
+          : { oi: null, int: null, dep: null, pbt: null, pat: null, eps: null }),
       };
     };
     const curQs = QUARTERS.filter((q) => fyOf(q.end) === curFy).map(reported);
@@ -176,11 +196,17 @@ export default function QuarterPredictor({
         opex: s((c) => c.opex),
         opexEst: cols.some((c) => c.opexEst),
         ebitda: s((c) => c.ebitda),
+        oi: s((c) => c.oi),
+        int: s((c) => c.int),
+        dep: s((c) => c.dep),
+        pbt: s((c) => c.pbt),
+        pat: s((c) => c.pat),
+        eps: s((c) => c.eps),
       };
     };
     const fyPrev = sumFy(prevQs, prevFy, false);
     const fyCur = sumFy([...curQs, ...proj.map((p) => p.col)], `${curFy}E`, true);
-    return { proj, curQs, fyPrev, fyCur, lastQ, lastYield, share, opexQ, lastRow };
+    return { proj, curQs, fyPrev, fyCur, lastQ, lastYield, share, opexQ, lastRow, shares };
   }, [all, cur, fc, marketShare]);
 
   const { proj, curQs, fyPrev, fyCur, lastQ, lastYield } = model;
@@ -193,7 +219,8 @@ export default function QuarterPredictor({
     return a && b != null ? b / a - 1 : null;
   };
   const star = (c: Col, v: ReactNode) => (c.opexEst ? <>{v}*</> : v);
-  const rows: [string, (c: Col) => ReactNode, ((c: Col) => number | null) | null, string?][] = [
+  type Row = [string, (c: Col) => ReactNode, ((c: Col) => number | null) | null, string?];
+  const rows: Row[] = [
     [`Industry ${basisUnit}, avg (₹ Cr)`, (c) => inr(c.aum), (c) => c.aum],
     [`${name} market share`, (c) => pct(c.share), null],
     ["AUM serviced, avg (₹ Cr)", (c) => inr(c.aum == null ? null : c.aum * c.share), (c) => (c.aum == null ? null : c.aum * c.share)],
@@ -204,6 +231,18 @@ export default function QuarterPredictor({
     ["Opex (excl. depreciation)", (c) => star(c, inr(c.opex, 1)), (c) => c.opex],
     ["EBITDA", (c) => star(c, inr(c.ebitda, 1)), (c) => c.ebitda, "ms-strong"],
     ["EBITDA margin", (c) => star(c, pct(c.ebitda == null ? null : c.ebitda / c.total)), null],
+    ...(cur === "CAMS"
+      ? ([
+          ["Other income", (c) => inr(c.oi, 1), (c) => c.oi],
+          ["Interest", (c) => inr(c.int, 1), (c) => c.int],
+          ["Depreciation", (c) => inr(c.dep, 1), (c) => c.dep],
+          ["Profit before tax", (c) => inr(c.pbt, 1), (c) => c.pbt, "ms-strong"],
+          ["Tax rate", (c) => pct(c.pbt && c.pat != null ? 1 - c.pat / c.pbt : null), null],
+          ["PAT", (c) => inr(c.pat, 1), (c) => c.pat, "ms-strong"],
+          ["PAT margin", (c) => pct(c.pat == null ? null : c.pat / c.total), null],
+          ["EPS (₹)", (c) => inr(c.eps, 2), (c) => c.eps, "ms-strong"],
+        ] as Row[])
+      : []),
   ];
 
   const q3 = proj[0];
@@ -215,6 +254,14 @@ export default function QuarterPredictor({
     ["yc", "MF yield change per quarter (%)", fc.yieldChgQ, (n) => ({ ...fc, yieldChgQ: n })],
     [`og${cur}`, `${name} other revenue growth per quarter (%)`, fc.otherGrowthQ[cur], (n) => ({ ...fc, otherGrowthQ: { ...fc.otherGrowthQ, [cur]: n } })],
     [`xg${cur}`, `${name} opex growth Q3 → Q4 (%)`, fc.opexGrowthQ[cur], (n) => ({ ...fc, opexGrowthQ: { ...fc.opexGrowthQ, [cur]: n } })],
+    ...(cur === "CAMS"
+      ? ([
+          [`dep${cur}`, "Depreciation (₹ Cr a year)", fc.depY[cur], (n: number) => ({ ...fc, depY: { ...fc.depY, [cur]: n } })],
+          [`oi${cur}`, "Other income (₹ Cr a quarter)", fc.otherIncQ[cur], (n: number) => ({ ...fc, otherIncQ: { ...fc.otherIncQ, [cur]: n } })],
+          [`int${cur}`, "Interest (₹ Cr a quarter)", fc.interestQ[cur], (n: number) => ({ ...fc, interestQ: { ...fc.interestQ, [cur]: n } })],
+          [`tax${cur}`, "Tax rate (%)", fc.taxPct[cur], (n: number) => ({ ...fc, taxPct: { ...fc.taxPct, [cur]: n } })],
+        ] as [string, string, number, (n: number) => Forecast][])
+      : []),
   ];
 
   return (
@@ -287,7 +334,9 @@ export default function QuarterPredictor({
         </div>
         <p className="aa-note" style={{ padding: "8px 12px 12px" }}>
           Shaded columns are estimates. Estimated quarters: MF revenue = average industry {basisUnit} × market share × MF yield ÷ 4; other revenue = {lastQ.q}{" "}
-          × (1 + growth) per quarter; opex = the quarterly opex from the AUM Predictor tab (Q4 grows by the opex growth). {fyCur?.label ?? "FY"} = the two reported
+          × (1 + growth) per quarter; opex = the quarterly opex from the AUM Predictor tab (Q4 grows by the opex growth).
+          {cur === "CAMS" &&
+            ` PBT = EBITDA + other income − interest − depreciation (a quarter of the yearly figure); PAT = PBT × (1 − tax); EPS = PAT ÷ ${inr(model.shares, 2)} Cr shares (Sep-26 PAT ÷ EPS). Reported other income to EPS are CAMS's consolidated quarterly results.`} {fyCur?.label ?? "FY"} = the two reported
           quarters + the two estimates. Market share and opex are edited and saved in the AUM Predictor tab; the inputs above are saved here for everyone.
           Industry AUM follows the AUM switch at the top. Actuals from {QUARTERLY_SOURCE}.
           {cur === "KFINTECH" &&
