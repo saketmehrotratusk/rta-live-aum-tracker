@@ -2,9 +2,10 @@
 import { useState } from "react";
 import { AMFI_AAUM_API, MOSL_QUOTES, RTA_SHARE } from "@/lib/rtaShare";
 import { Band, Chg, Kv } from "../ui";
+import type { RtaKey } from "@/lib/quarterly";
 
 // RTA MF AUM market share. CAMS share = CAMS MF AAUM (MOFSL) ÷ AMFI industry AAUM; KFintech = 100% − CAMS,
-// so KFintech AAUM = industry − CAMS. Same tab whichever RTA is selected.
+// so KFintech AAUM = industry − CAMS. The figures follow the RTA selected (CAMS / KFINTECH tab).
 // Growth is laid out like AUM Summary: pick periods, row 1 is compared with each other row.
 const LAKH = 1e5; // ₹ lakh Cr → ₹ Cr
 const p1 = (v: number) => `${v.toFixed(1)}%`;
@@ -50,30 +51,34 @@ const FYS: P[] = (() => {
 const NEW_FIRST_Q = [...QTRS].reverse();
 const NEW_FIRST_FY = [...FYS].reverse();
 
+const NAME: Record<RtaKey, string> = { CAMS: "CAMS", KFINTECH: "KFintech" };
+/** The selected RTA's AUM and shares for a period (KFintech = industry − CAMS, 100% − CAMS). */
+const pick = (r: P, c: RtaKey) =>
+  c === "CAMS"
+    ? { aum: r.cams, share: r.share, bu: r.bu, eq: r.eqShare }
+    : { aum: r.kfin, share: 100 - r.share, bu: r.bu == null ? undefined : 100 - r.bu, eq: r.eqShare == null ? undefined : 100 - r.eqShare };
+
 function useRows(initial: string[]) {
   const [rows, setRows] = useState(initial);
   return [rows, (i: number, v: string) => setRows((r) => r.map((x, j) => (j === i ? v : x)))] as const;
 }
 
-function GrowthBlock({ title, chgLabel, list, rows, setRow }: { title: string; chgLabel: string; list: P[]; rows: string[]; setRow: (i: number, v: string) => void }) {
+function GrowthBlock({ c, title, chgLabel, list, rows, setRow }: { c: RtaKey; title: string; chgLabel: string; list: P[]; rows: string[]; setRow: (i: number, v: string) => void }) {
   const get = (k: string) => list.find((x) => x.key === k)!;
-  const base = get(rows[0]);
+  const base = get(rows[0]), b = pick(base, c);
   return (
     <tbody className="pl-sec">
       <tr className="pl-hdr">
         <th scope="col">{title}</th>
         <th scope="col">Industry</th>
         <th scope="col">{chgLabel}</th>
-        <th scope="col">CAMS</th>
+        <th scope="col">{NAME[c]}</th>
         <th scope="col">{chgLabel}</th>
-        <th scope="col">KFintech</th>
-        <th scope="col">{chgLabel}</th>
-        <th scope="col">CAMS share</th>
-        <th scope="col">KFintech share</th>
-        <th scope="col">CAMS share chg</th>
+        <th scope="col">{NAME[c]} share</th>
+        <th scope="col">Share chg</th>
       </tr>
       {rows.map((k, i) => {
-        const r = get(k), cur = i === 0;
+        const r = get(k), cur = i === 0, v = pick(r, c);
         return (
           <tr key={i} className={cur ? "pl-cur" : undefined}>
             <td className="pl-c-sel">
@@ -87,13 +92,10 @@ function GrowthBlock({ title, chgLabel, list, rows, setRow }: { title: string; c
             </td>
             <td><span className="pl-num">{lc(r.ind)}</span></td>
             <td className="pl-c-chg">{!cur && <Chg v={base.ind / r.ind - 1} />}</td>
-            <td><span className="pl-num">{lc(r.cams)}</span></td>
-            <td className="pl-c-chg">{!cur && <Chg v={base.cams / r.cams - 1} />}</td>
-            <td><span className="pl-num">{lc(r.kfin)}</span></td>
-            <td className="pl-c-chg">{!cur && <Chg v={base.kfin / r.kfin - 1} />}</td>
-            <td><span className="pl-num">{p1(r.share)}</span></td>
-            <td><span className="pl-num">{p1(100 - r.share)}</span></td>
-            <td className="pl-c-chg" style={{ whiteSpace: "nowrap" }}>{!cur && pp(base.share - r.share)}</td>
+            <td><span className="pl-num">{lc(v.aum)}</span></td>
+            <td className="pl-c-chg">{!cur && <Chg v={b.aum / v.aum - 1} />}</td>
+            <td><span className="pl-num">{p1(v.share)}</span></td>
+            <td className="pl-c-chg" style={{ whiteSpace: "nowrap" }}>{!cur && pp(b.share - v.share)}</td>
           </tr>
         );
       })}
@@ -101,27 +103,26 @@ function GrowthBlock({ title, chgLabel, list, rows, setRow }: { title: string; c
   );
 }
 
-function ShareChart({ rows }: { rows: P[] }) {
+function ShareChart({ rows: all, c }: { rows: P[]; c: RtaKey }) {
+  const rows = all.map((r) => ({ key: r.key, label: r.label, ...pick(r, c) }));
   const W = 760, H = 240, L = 44, R = 52, T = 26, B = 34;
   const vals = rows.flatMap((r) => [r.share, r.bu ?? r.share]);
   const lo = Math.floor(Math.min(...vals) - 0.5), hi = Math.ceil(Math.max(...vals) + 0.5);
   const x = (i: number) => L + (i * (W - L - R)) / (rows.length - 1);
   const y = (v: number) => T + ((hi - v) * (H - T - B)) / (hi - lo);
-  const path = (f: (r: P) => number) => rows.map((r, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(f(r)).toFixed(1)}`).join("");
+  const path = (f: (r: (typeof rows)[number]) => number) => rows.map((r, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(f(r)).toFixed(1)}`).join("");
   const ticks: number[] = [];
   for (let v = lo; v <= hi; v += hi - lo > 6 ? 2 : 1) ticks.push(v);
   const n = rows.length;
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label="CAMS share of industry AAUM by quarter; KFintech is 100% minus CAMS" style={{ display: "block", maxWidth: W }}>
+    <svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label={`${NAME[c]} share of industry AAUM by quarter`} style={{ display: "block", maxWidth: W }}>
       {ticks.map((v) => (
         <g key={v}>
           <line x1={L} x2={W - R} y1={y(v)} y2={y(v)} stroke="#e6e6e3" />
           <text x={L - 6} y={y(v) + 4} textAnchor="end" fontSize="11" fill="#1f2a5c">{v}%</text>
-          <text x={W - R + 6} y={y(v) + 4} textAnchor="start" fontSize="11" fill="#b22222">{100 - v}%</text>
         </g>
       ))}
-      <text x={L - 6} y={10} textAnchor="end" fontSize="10" fontWeight="700" fill="#1f2a5c">CAMS</text>
-      <text x={W - R + 6} y={10} textAnchor="start" fontSize="10" fontWeight="700" fill="#b22222">KFin</text>
+      <text x={L - 6} y={10} textAnchor="end" fontSize="10" fontWeight="700" fill="#1f2a5c">{NAME[c]}</text>
       {rows.map((r, i) =>
         (i % 2 === 0 && i < n - 2) || i === n - 1 ? (
           <text key={r.key} x={x(i)} y={H - 12} textAnchor={i === n - 1 ? "end" : "middle"} fontSize="10.5" fill="#6b6e75">{r.label}</text>
@@ -131,53 +132,55 @@ function ShareChart({ rows }: { rows: P[] }) {
       <path d={path((r) => r.share)} fill="none" stroke="#1f2a5c" strokeWidth="2.2" />
       {rows.map((r, i) => (
         <circle key={r.key} cx={x(i)} cy={y(r.share)} r="2.6" fill="#1f2a5c">
-          <title>{`${r.label}: CAMS ${p1(r.share)}, KFintech ${p1(100 - r.share)}; bottom-up CAMS ${p1(r.bu ?? r.share)}`}</title>
+          <title>{`${r.label}: ${NAME[c]} ${p1(r.share)}; bottom-up ${p1(r.bu ?? r.share)}`}</title>
         </circle>
       ))}
     </svg>
   );
 }
 
-export default function MarketShare({ camsShare }: { camsShare: number }) {
+export default function MarketShare({ company: c, camsShare }: { company: RtaKey; camsShare: number }) {
   const last = QTRS[QTRS.length - 1], yAgo = QTRS[QTRS.length - 5], first = QTRS[0];
   const [fyRows, setFy] = useRows([NEW_FIRST_FY[0].key, NEW_FIRST_FY[1].key]);
   const [qRows, setQ] = useRows([NEW_FIRST_Q[0].key, NEW_FIRST_Q[1].key, NEW_FIRST_Q[2].key, yAgo.key]);
   const gapRecent = Math.max(...QTRS.slice(QTRS.findIndex((q) => q.key === "Q1FY25")).map((q) => Math.abs(q.share - q.bu!)));
+  const L = pick(last, c), Y = pick(yAgo, c), F = pick(first, c);
+  const predictor = c === "CAMS" ? camsShare : 100 - camsShare;
   const kfinCheck = Math.max(...RTA_SHARE.map((r) => Math.abs(r.industryCr / LAKH - r.reported.CAMS - r.reported.KFINTECH)));
 
   return (
     <div className="aa-stack">
       <section className="pl-panel" aria-label="RTA market share growth">
         <div className="pl-band">
-          MF AUM market share <span className="pl-band-unit">₹ lakh Cr · quarterly average AUM · KFintech = 100% − CAMS · row 1 vs each row</span>
+          {NAME[c]} · MF AUM market share <span className="pl-band-unit">₹ lakh Cr · quarterly average AUM{c === "KFINTECH" ? " · KFintech = industry − CAMS (100% − CAMS)" : ""} · row 1 vs each row</span>
         </div>
         <div className="pl-row" style={{ overflowX: "auto" }}>
           <table className="pl-period" style={{ tableLayout: "auto", width: "100%", minWidth: 640 }}>
-            <GrowthBlock title="Financial Year" chgLabel="YoY %" list={NEW_FIRST_FY} rows={fyRows} setRow={setFy} />
-            <GrowthBlock title="Quarter>>" chgLabel="QoQ %" list={NEW_FIRST_Q} rows={qRows} setRow={setQ} />
+            <GrowthBlock c={c} title="Financial Year" chgLabel="YoY %" list={NEW_FIRST_FY} rows={fyRows} setRow={setFy} />
+            <GrowthBlock c={c} title="Quarter>>" chgLabel="QoQ %" list={NEW_FIRST_Q} rows={qRows} setRow={setQ} />
           </table>
         </div>
       </section>
 
       <section className="pl-panel" aria-label="Market share summary">
-        <Band title="CAMS vs KFintech · share of industry AAUM" unit={`latest ${last.label} (${RTA_SHARE[RTA_SHARE.length - 1].period})`} />
+        <Band title={`${NAME[c]} · share of industry AAUM`} unit={`latest ${last.label} (${RTA_SHARE[RTA_SHARE.length - 1].period})`} />
         <div style={{ padding: "8px 12px 4px" }}>
           <Kv
             rows={[
-              [`CAMS / KFintech share, ${last.label}`, <b key="a">{`${p1(last.share)} / ${p1(100 - last.share)}`}</b>],
-              [`CAMS change vs ${yAgo.label} / vs ${first.label}`, `${pp(last.share - yAgo.share)} / ${pp(last.share - first.share)}`],
-              [`CAMS share, bottom-up from AMFI fund houses`, p1(last.bu!)],
-              [`CAMS / KFintech share of the two RTAs' equity AAUM`, `${p1(last.eqShare!)} / ${p1(100 - last.eqShare!)}`],
-              [`CAMS share used in the AUM Predictor`, `${p1(camsShare)} (${Math.abs(camsShare - last.share) < 0.5 ? "in line" : "differs"})`],
+              [`${NAME[c]} share, ${last.label}`, <b key="a">{p1(L.share)}</b>],
+              [`${NAME[c]} AAUM, ${last.label} (₹ lakh Cr)`, lc(L.aum)],
+              [`Change vs ${yAgo.label} / vs ${first.label}`, `${pp(L.share - Y.share)} / ${pp(L.share - F.share)}`],
+              [`Share, bottom-up from AMFI fund houses`, p1(L.bu!)],
+              [`Share of the two RTAs' equity AAUM`, p1(L.eq!)],
+              [`Share used in the AUM Predictor`, `${p1(predictor)} (${Math.abs(predictor - L.share) < 0.5 ? "in line" : "differs"})`],
             ]}
           />
         </div>
         <div style={{ padding: "4px 12px 10px" }}>
-          <ShareChart rows={QTRS} />
+          <ShareChart rows={QTRS} c={c} />
           <div style={{ fontSize: 12, color: "#6b6e75", paddingLeft: 44 }}>
-            <span style={{ color: "#1f2a5c", fontWeight: 700 }}>━ CAMS reported ÷ AMFI</span>
-            <span style={{ color: "#e07b26", fontWeight: 700, marginLeft: 16 }}>╍ CAMS bottom-up (AMFI fund houses × RTA mapping)</span>
-            <span style={{ marginLeft: 16 }}>right axis: KFintech = 100% − CAMS</span>
+            <span style={{ color: "#1f2a5c", fontWeight: 700 }}>━ {c === "CAMS" ? "CAMS reported ÷ AMFI" : "100% − CAMS reported share"}</span>
+            <span style={{ color: "#e07b26", fontWeight: 700, marginLeft: 16 }}>╍ bottom-up (AMFI fund houses × RTA mapping{c === "KFINTECH" ? ", 100% − CAMS" : ""})</span>
           </div>
         </div>
       </section>
@@ -192,36 +195,31 @@ export default function MarketShare({ camsShare }: { camsShare: number }) {
                 <th scope="col">Industry (AMFI)</th>
                 <th scope="col">QoQ</th>
                 <th scope="col">YoY</th>
-                <th scope="col">CAMS (MOFSL)</th>
+                <th scope="col">{c === "CAMS" ? "CAMS (MOFSL)" : "KFintech (industry − CAMS)"}</th>
                 <th scope="col">QoQ</th>
                 <th scope="col">YoY</th>
-                <th scope="col">KFintech (industry − CAMS)</th>
-                <th scope="col">QoQ</th>
-                <th scope="col">YoY</th>
-                <th scope="col">CAMS share</th>
-                <th scope="col">KFintech share</th>
-                <th scope="col">CAMS bottom-up</th>
+                <th scope="col">{NAME[c]} share</th>
+                <th scope="col">Bottom-up share</th>
+                <th scope="col">Equity AAUM share</th>
               </tr>
             </thead>
             <tbody>
               {NEW_FIRST_Q.map((r, i) => {
                 const q1 = NEW_FIRST_Q[i + 1], y1 = NEW_FIRST_Q[i + 4];
-                const g = (k: "ind" | "cams" | "kfin", p?: P) => (p ? <Chg v={r[k] / p[k] - 1} /> : null);
+                const g = (k: "ind", p?: P) => (p ? <Chg v={r[k] / p[k] - 1} /> : null);
+                const v = pick(r, c), gq = q1 ? <Chg v={v.aum / pick(q1, c).aum - 1} /> : null, gy = y1 ? <Chg v={v.aum / pick(y1, c).aum - 1} /> : null;
                 return (
                   <tr key={r.key} className={i === 0 ? "is-cur" : undefined}>
                     <th scope="row">{r.label}</th>
                     <td>{lc(r.ind)}</td>
                     <td>{g("ind", q1)}</td>
                     <td>{g("ind", y1)}</td>
-                    <td>{lc(r.cams)}</td>
-                    <td>{g("cams", q1)}</td>
-                    <td>{g("cams", y1)}</td>
-                    <td>{lc(r.kfin)}</td>
-                    <td>{g("kfin", q1)}</td>
-                    <td>{g("kfin", y1)}</td>
-                    <td className="ms-yield">{p1(r.share)}</td>
-                    <td className="ms-yield">{p1(100 - r.share)}</td>
-                    <td>{p1(r.bu!)}</td>
+                    <td>{lc(v.aum)}</td>
+                    <td>{gq}</td>
+                    <td>{gy}</td>
+                    <td className="ms-yield">{p1(v.share)}</td>
+                    <td>{p1(v.bu!)}</td>
+                    <td>{p1(v.eq!)}</td>
                   </tr>
                 );
               })}

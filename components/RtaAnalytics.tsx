@@ -334,7 +334,7 @@ export default function RtaAnalytics({
               <QuarterPredictor all={all} aumRows={ds.aum} niftyNow={niftyNow} basis={basis} basisUnit={BASIS_UNIT[basis]} company={company} marketShare={msSaved} forecast={fcSaved} onSaved={setFcSaved} />
             )}
             {section === "notes" && <Notes />}
-            {section === "share" && <MarketShare camsShare={msSaved.camsShare} />}
+            {section === "share" && <MarketShare company={company} camsShare={msSaved.camsShare} />}
             {section === "amcs" && <AmcMapping amc={amc} aaum={aaum} company={company} totalAumNow={ds.aum[ds.aum.length - 1].tot} camsShare={msSaved.camsShare} />}
             {section === "valuation" && (
               <Valuation
