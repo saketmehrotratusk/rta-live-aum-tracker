@@ -185,3 +185,4 @@ body {
 .aa .ms-t tbody th { font-weight: 600; }
 .aa .ms-t tr.is-cur th, .aa .ms-t tr.is-cur td { background: #fbf3f3; }
 .aa .ms-t td.ms-yield { font-weight: 700; color: var(--pl-color-primary); }
+.aa .ms-t tr.ms-strong th, .aa .ms-t tr.ms-strong td { font-weight: 700; }

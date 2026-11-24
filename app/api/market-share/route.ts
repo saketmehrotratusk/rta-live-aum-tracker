@@ -19,7 +19,7 @@ export async function POST(req: Request) {
     const { error } = await supabaseAdmin().from("app_settings").upsert({ key: "market_share", value: { ...m, savedAt }, updated_at: savedAt }, { onConflict: "key" });
     if (error) throw new Error(error.message);
     lastSave = Date.now();
-    await logOp("view", "ok", `Market share saved: CAMS ${m.camsShare}% / KFintech ${100 - m.camsShare}%, TTM revenue CAMS ₹${m.rev.CAMS} Cr, KFintech ₹${m.rev.KFINTECH} Cr`);
+    await logOp("view", "ok", `Market share saved: CAMS ${m.camsShare}% / KFintech ${100 - m.camsShare}%, TTM MF revenue CAMS ₹${m.rev.CAMS} Cr, KFintech ₹${m.rev.KFINTECH} Cr; quarterly opex CAMS ₹${m.opexQ.CAMS} Cr, KFintech ₹${m.opexQ.KFINTECH} Cr`);
     revalidatePath("/");
     return NextResponse.json({ ...m, savedAt });
   } catch (e) {
