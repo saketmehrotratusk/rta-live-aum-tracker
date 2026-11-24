@@ -116,11 +116,9 @@ export default function Valuation({
   const peX = inp.pe.map((v, i) => v ?? peBandDef[i]);
   const psX = inp.ps.map((v, i) => v ?? psBandDef[i]);
   // Target year -> FY27: FY28 uses the one-year FY27 discount; FY29 / FY30 compound the yearly rate over 2 / 3 years.
-  const to27 = year === 28 ? 1 + inp.d27 / 100 : (1 + inp.dYr / 100) ** yrsTo27;
-  const disc = (target: number) => {
-    const t27 = target / to27;
-    return { t27, now: t27 / (1 + inp.d26 / 100) };
-  };
+  // Everything is priced at FY27: the target-year price is discounted back at one rate a year (1 / 2 / 3 years for FY28 / FY29 / FY30).
+  const to27 = (1 + inp.dYr / 100) ** yrsTo27;
+  const disc = (target: number) => target / to27;
 
   const eps = patArr.map((p) => (p && shares ? p / shares : null));
   const rps = revArr.map((r) => (r && shares ? r / shares : null));
@@ -136,10 +134,10 @@ export default function Valuation({
   const bAum = todayAum(ms.fitToday);
   const ratioT = rFit ? [-1, 0, 1].map((k) => (rFit.ratioMean + k * rFit.ratioSd) * rAum) : [null, null, null];
   const fitT = bFit ? [0.9, 1, 1.1].map((k) => bFit.a + bFit.b * bAum * k) : [null, null, null];
-  const peNow = peT.map((v) => (v == null ? null : disc(v).now));
-  const psNow = psT.map((v) => (v == null ? null : disc(v).now));
+  const pe27 = peT.map((v) => (v == null ? null : disc(v)));
+  const ps27 = psT.map((v) => (v == null ? null : disc(v)));
 
-  const discTxt = year === 28 ? `${inp.d27}% FY27 rate` : `${inp.dYr}% a year × ${yrsTo27} years`;
+  const discTxt = `${inp.dYr}% a year × ${yrsTo27} year${yrsTo27 > 1 ? "s" : ""}`;
   const methods: { key: keyof Weights; name: string; note: string; vals: (number | null)[] }[] = [
     {
       key: "ratio",
@@ -153,8 +151,8 @@ export default function Valuation({
       note: `Line fitted on ${ms.fitRange} with ${ms.fitMa}D-avg AUM (R² ${bFit ? bFit.r2Levels.toFixed(2) : "—"}, ${bFit?.n ?? 0} sessions), read at today's AUM (₹${inr(bAum)} Cr) −10% / as is / +10%`,
       vals: fitT,
     },
-    { key: "pe", name: "PE", note: `${fy}E PAT × target PE ÷ shares, discounted to FY27 (${discTxt}) and then to today (FY26 rate)`, vals: peNow },
-    { key: "ps", name: "Mcap / Sales", note: `${fy}E revenue × Mcap / Sales ÷ shares, discounted to FY27 (${discTxt}) and then to today`, vals: psNow },
+    { key: "pe", name: "PE", note: `${fy}E PAT × target PE ÷ shares, discounted to FY27 (${discTxt})`, vals: pe27 },
+    { key: "ps", name: "Mcap / Sales", note: `${fy}E revenue × Mcap / Sales ÷ shares, discounted to FY27 (${discTxt})`, vals: ps27 },
   ];
   const wTotal = w.ratio + w.fit + w.pe + w.ps;
   const weighted = [0, 1, 2].map((i) => {
@@ -243,51 +241,26 @@ export default function Valuation({
               <td key={i}>{t != null && <Chg v={t / cmp - 1} />}</td>
             ))}
           </tr>
-          {year === 28 ? (
-            <tr>
-              <th scope="row">Discount % (FY27)</th>
-              <td>{inp.d27.toFixed(1)}%</td>
-              <td className="vs-in">
-                <input className="vm-in" inputMode="decimal" aria-label="Discount FY27" value={inp.d27} onChange={(e) => setInp((p) => ({ ...p, d27: num(e.target.value) ?? 0 }))} />
-              </td>
-              <td>{inp.d27.toFixed(1)}%</td>
-            </tr>
-          ) : (
-            <tr>
-              <th scope="row">
-                Discount rate p.a. ({fy} → FY27, {yrsTo27} yrs)
-              </th>
-              <td>{inp.dYr.toFixed(1)}%</td>
-              <td className="vs-in">
-                <input className="vm-in" inputMode="decimal" aria-label="Discount rate a year" value={inp.dYr} onChange={(e) => setInp((p) => ({ ...p, dYr: num(e.target.value) ?? 0 }))} />
-              </td>
-              <td>{inp.dYr.toFixed(1)}%</td>
-            </tr>
-          )}
           <tr>
-            <th scope="row">Target Price FY27</th>
-            {targets.map((t, i) => (
-              <td key={i}>{t == null ? "—" : inr(disc(t).t27)}</td>
-            ))}
-          </tr>
-          <tr>
-            <th scope="row">Discount % (FY26)</th>
-            <td>{inp.d26.toFixed(1)}%</td>
+            <th scope="row">
+              Discount rate p.a. ({fy} → FY27, {yrsTo27} yr{yrsTo27 > 1 ? "s" : ""})
+            </th>
+            <td>{inp.dYr.toFixed(1)}%</td>
             <td className="vs-in">
-              <input className="vm-in" inputMode="decimal" aria-label="Discount FY26" value={inp.d26} onChange={(e) => setInp((p) => ({ ...p, d26: num(e.target.value) ?? 0 }))} />
+              <input className="vm-in" inputMode="decimal" aria-label="Discount rate a year" value={inp.dYr} onChange={(e) => setInp((p) => ({ ...p, dYr: num(e.target.value) ?? 0 }))} />
             </td>
-            <td>{inp.d26.toFixed(1)}%</td>
+            <td>{inp.dYr.toFixed(1)}%</td>
           </tr>
           <tr className="vs-strong">
-            <th scope="row">Target Price Current</th>
+            <th scope="row">Target Price FY27</th>
             {targets.map((t, i) => (
-              <td key={i}>{t == null ? "—" : inr(disc(t).now)}</td>
+              <td key={i}>{t == null ? "—" : inr(disc(t))}</td>
             ))}
           </tr>
           <tr className="vs-up">
             <th scope="row">Upside</th>
             {targets.map((t, i) => (
-              <td key={i}>{t != null && <Chg v={disc(t).now / cmp - 1} />}</td>
+              <td key={i}>{t != null && <Chg v={disc(t) / cmp - 1} />}</td>
             ))}
           </tr>
         </tbody>
@@ -392,16 +365,14 @@ export default function Valuation({
             ))}
           </div>
           <span className="vm-yearnote">
-            {year === 28
-              ? `FY28 target → FY27 at the FY27 discount (${inp.d27}%)`
-              : `${fy} target ÷ (1 + ${inp.dYr}%)^${yrsTo27} → FY27 price`}
+            {`${fy} target ÷ (1 + ${inp.dYr}%)${yrsTo27 > 1 ? `^${yrsTo27}` : ""} → FY27 price`}
           </span>
         </div>
         <div className="vs-grid">
           {MethodTable({
             caption: (
               <>
-                <b>PE method</b> {fy}E PAT × target PE ÷ shares, discounted to FY27 and today
+                <b>PE method</b> {fy}E PAT × target PE ÷ shares, discounted to FY27
               </>
             ),
             rowsTop: [
@@ -417,7 +388,7 @@ export default function Valuation({
           {MethodTable({
             caption: (
               <>
-                <b>Mcap / Sales method</b> {fy}E revenue × Mcap / Sales multiple ÷ shares, discounted to FY27 and today
+                <b>Mcap / Sales method</b> {fy}E revenue × Mcap / Sales multiple ÷ shares, discounted to FY27
               </>
             ),
             rowsTop: [
