@@ -1,0 +1,299 @@
+"use client";
+import { useMemo, useState, type ReactNode } from "react";
+import type { Joined } from "@/lib/data";
+import { parseForecast, type Forecast, type SavedForecast } from "@/lib/forecast";
+import { shareOf, type SavedMarketShare } from "@/lib/marketShare";
+import { mfRev, otherRev, QUARTERLY_SOURCE, QUARTERS, quarterAvg, quarterMonths, qShare, RTAS, totalRev, type Quarter, type RtaKey } from "@/lib/quarterly";
+import { fmtShort, inr, mean } from "@/lib/stats";
+import { Band } from "../ui";
+
+const DAY = 86400000;
+const addMonths = (end: string, k: number) => {
+  const [y, m] = end.split("-").map(Number);
+  const t = y * 12 + (m - 1) + k;
+  return `${Math.floor(t / 12)}-${String((t % 12) + 1).padStart(2, "0")}`;
+};
+/** "Q3 FY27" for a quarter ending in YYYY-MM (Indian fiscal year, April–March). */
+const fyLabel = (end: string) => {
+  const [y, m] = end.split("-").map(Number);
+  return `Q${{ 6: 1, 9: 2, 12: 3, 3: 4 }[m]} FY${String(m <= 3 ? y : y + 1).slice(2)}`;
+};
+const monTxt = (end: string) => {
+  const [y, m] = end.split("-").map(Number);
+  return `${["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][m - 1]}-${String(y).slice(2)}`;
+};
+/** Weekdays after `from` up to the end of month `end` (YYYY-MM): the sessions still to come (holidays ignored). */
+function weekdaysAfter(from: string, end: string) {
+  const [y, m] = end.split("-").map(Number);
+  const last = Date.UTC(y, m, 0);
+  const out: string[] = [];
+  for (let t = Date.parse(from + "T00:00:00Z") + DAY; t <= last; t += DAY) {
+    const wd = new Date(t).getUTCDay();
+    if (wd !== 0 && wd !== 6) out.push(new Date(t).toISOString().slice(0, 10));
+  }
+  return out;
+}
+
+interface Col {
+  key: string;
+  label: string;
+  sub: string;
+  est: boolean;
+  aum: number | null; // quarter-average industry AUM (FY: mean of quarters)
+  share: number;
+  mf: number;
+  other: number;
+  total: number;
+  opex: number | null;
+  opexEst: boolean;
+  ebitda: number | null;
+}
+
+export default function QuarterPredictor({
+  all,
+  basisUnit,
+  company,
+  marketShare,
+  forecast,
+  onSaved,
+}: {
+  all: Joined[];
+  basisUnit: string;
+  company: string;
+  marketShare: SavedMarketShare;
+  forecast: SavedForecast;
+  onSaved: (f: SavedForecast) => void;
+}) {
+  const cur: RtaKey = company === "KFINTECH" ? "KFINTECH" : "CAMS";
+  const name = RTAS.find((r) => r.key === cur)!.name;
+
+  // Assumptions: working copy; Save stores them for everyone.
+  const [fc, setFc] = useState<Forecast>(forecast);
+  const [txt, setTxt] = useState<Record<string, string>>({});
+  const [saving, setSaving] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+  const valid = parseForecast(fc);
+  const dirty = JSON.stringify(valid) !== JSON.stringify(parseForecast(forecast));
+  const field = (k: string, v: number) => txt[k] ?? String(v);
+  const edit = (k: string, v: string, set: (n: number) => Forecast) => {
+    setTxt((t) => ({ ...t, [k]: v }));
+    setMsg(null);
+    const n = Number(v);
+    if (v.trim() !== "" && Number.isFinite(n)) setFc(set(n));
+  };
+  async function save() {
+    setSaving(true);
+    setMsg(null);
+    try {
+      const r = await fetch("/api/forecast", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(fc) });
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.error ?? "Save failed");
+      onSaved(j as SavedForecast);
+      setTxt({});
+      setMsg("Saved for everyone");
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : "Save failed");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const model = useMemo(() => {
+    const lastRow = all[all.length - 1];
+    const lastQ = QUARTERS[QUARTERS.length - 1];
+    const lastAvg = quarterAvg(all, lastQ.end);
+    const lastYield = lastAvg ? ((mfRev(lastQ, cur) * 4) / (lastAvg * qShare(lastQ, cur))) * 1e4 : null;
+    const share = shareOf(marketShare, cur);
+    const opexQ = marketShare.opexQ[cur];
+    const g = fc.aumGrowth / 100;
+    const yc = fc.yieldChgQ / 100;
+    const og = fc.otherGrowthQ[cur] / 100;
+    const xg = fc.opexGrowthQ[cur] / 100;
+
+    // Projected quarters: the two after the last reported one (Q3 and Q4 FY27).
+    const proj = [1, 2].map((k) => {
+      const end = addMonths(lastQ.end, 3 * k);
+      const months = quarterMonths(end);
+      const actual = all.filter((r) => months.includes(r.d.slice(0, 7)));
+      const future = weekdaysAfter(lastRow.d, end).filter((d) => months.includes(d.slice(0, 7)));
+      const futAum = future.map((d) => lastRow.aum * Math.pow(1 + g, (Date.parse(d) - Date.parse(lastRow.d)) / DAY / 365));
+      const vals = [...actual.map((r) => r.aum), ...futAum];
+      const aum = vals.length ? mean(vals) : null;
+      const y = lastYield == null ? null : lastYield * Math.pow(1 + yc, k);
+      const mf = aum != null && y != null ? (aum * share * y) / 1e4 / 4 : 0;
+      const other = otherRev(lastQ, cur) * Math.pow(1 + og, k);
+      const total = mf + other;
+      const opex = opexQ * Math.pow(1 + xg, k - 1);
+      return {
+        col: { key: end, label: `${fyLabel(end)}E`, sub: monTxt(end), est: true, aum, share, mf, other, total, opex, opexEst: false, ebitda: total - opex } as Col,
+        actualN: actual.length,
+        futureN: future.length,
+        actualAvg: actual.length ? mean(actual.map((r) => r.aum)) : null,
+        y,
+      };
+    });
+
+    // Reported quarters of the current fiscal year (FY27: Jun-26, Sep-26) and the previous year (FY26).
+    const fyOf = (end: string) => fyLabel(end).split(" ")[1];
+    const curFy = fyOf(proj[0].col.key);
+    const reported = (q: Quarter): Col => {
+      const isCams = cur === "CAMS";
+      // KFintech's file has no quarterly opex excl. depreciation: FY27 quarters use the opex input (marked est.).
+      const opex = isCams ? q.CAMS.opex : fyOf(q.end) === curFy ? opexQ : null;
+      const total = totalRev(q, cur);
+      return {
+        key: q.end,
+        label: fyLabel(q.end),
+        sub: q.q,
+        est: false,
+        aum: quarterAvg(all, q.end),
+        share: qShare(q, cur),
+        mf: mfRev(q, cur),
+        other: otherRev(q, cur),
+        total,
+        opex,
+        opexEst: !isCams && opex != null,
+        ebitda: isCams ? q.CAMS.ebitda : opex == null ? null : total - opex,
+      };
+    };
+    const curQs = QUARTERS.filter((q) => fyOf(q.end) === curFy).map(reported);
+    const prevFy = `FY${String(Number(curFy.slice(2)) - 1).padStart(2, "0")}`;
+    const prevQs = QUARTERS.filter((q) => fyOf(q.end) === prevFy).map(reported);
+    const sumFy = (cols: Col[], label: string, est: boolean): Col | null => {
+      if (cols.length !== 4) return null;
+      const s = (f: (c: Col) => number | null) => (cols.some((c) => f(c) == null) ? null : cols.reduce((a, c) => a + (f(c) as number), 0));
+      const aums = cols.map((c) => c.aum);
+      return {
+        key: label,
+        label,
+        sub: est ? "2 actual + 2 est." : "actual",
+        est,
+        aum: aums.every((a) => a != null) ? mean(aums as number[]) : null,
+        share: mean(cols.map((c) => c.share)),
+        mf: s((c) => c.mf)!,
+        other: s((c) => c.other)!,
+        total: s((c) => c.total)!,
+        opex: s((c) => c.opex),
+        opexEst: cols.some((c) => c.opexEst),
+        ebitda: s((c) => c.ebitda),
+      };
+    };
+    const fyPrev = sumFy(prevQs, prevFy, false);
+    const fyCur = sumFy([...curQs, ...proj.map((p) => p.col)], `${curFy}E`, true);
+    return { proj, curQs, fyPrev, fyCur, lastQ, lastYield, share, opexQ, lastRow };
+  }, [all, cur, fc, marketShare]);
+
+  const { proj, curQs, fyPrev, fyCur, lastQ, lastYield } = model;
+  const cols: Col[] = [...(fyPrev ? [fyPrev] : []), ...curQs, ...proj.map((p) => p.col), ...(fyCur ? [fyCur] : [])];
+  const yieldOf = (c: Col) => (c.aum ? ((c.mf * (c.key.startsWith("FY") ? 1 : 4)) / (c.aum * c.share)) * 1e4 : null);
+  const pct = (v: number | null | undefined) => (v == null ? "—" : `${(v * 100).toFixed(1)}%`);
+  const yoy = (f: (c: Col) => number | null) => {
+    if (!fyPrev || !fyCur) return null;
+    const a = f(fyPrev), b = f(fyCur);
+    return a && b != null ? b / a - 1 : null;
+  };
+  const star = (c: Col, v: ReactNode) => (c.opexEst ? <>{v}*</> : v);
+  const rows: [string, (c: Col) => ReactNode, ((c: Col) => number | null) | null, string?][] = [
+    [`Industry ${basisUnit}, avg (₹ Cr)`, (c) => inr(c.aum), (c) => c.aum],
+    [`${name} market share`, (c) => pct(c.share), null],
+    ["AUM serviced, avg (₹ Cr)", (c) => inr(c.aum == null ? null : c.aum * c.share), (c) => (c.aum == null ? null : c.aum * c.share)],
+    ["MF yield (bps, annualised)", (c) => yieldOf(c)?.toFixed(2) ?? "—", null, "ms-yield"],
+    [cur === "CAMS" ? "Asset-based MF revenue" : "MF Solutions revenue", (c) => inr(c.mf, 1), (c) => c.mf],
+    [cur === "CAMS" ? "Non-asset MF + non-MF revenue" : "Issuer + International revenue", (c) => inr(c.other, 1), (c) => c.other],
+    ["Total revenue", (c) => inr(c.total, 1), (c) => c.total, "ms-strong"],
+    ["Opex (excl. depreciation)", (c) => star(c, inr(c.opex, 1)), (c) => c.opex],
+    ["EBITDA", (c) => star(c, inr(c.ebitda, 1)), (c) => c.ebitda, "ms-strong"],
+    ["EBITDA margin", (c) => star(c, pct(c.ebitda == null ? null : c.ebitda / c.total)), null],
+  ];
+
+  const q3 = proj[0];
+  const savedAtTxt = forecast.savedAt
+    ? new Date(forecast.savedAt).toLocaleString("en-GB", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })
+    : null;
+  const inputs: [string, string, number, (n: number) => Forecast][] = [
+    ["aum", "Industry AUM growth from today (% p.a.)", fc.aumGrowth, (n) => ({ ...fc, aumGrowth: n })],
+    ["yc", "MF yield change per quarter (%)", fc.yieldChgQ, (n) => ({ ...fc, yieldChgQ: n })],
+    [`og${cur}`, `${name} other revenue growth per quarter (%)`, fc.otherGrowthQ[cur], (n) => ({ ...fc, otherGrowthQ: { ...fc.otherGrowthQ, [cur]: n } })],
+    [`xg${cur}`, `${name} opex growth Q3 → Q4 (%)`, fc.opexGrowthQ[cur], (n) => ({ ...fc, opexGrowthQ: { ...fc.opexGrowthQ, [cur]: n } })],
+  ];
+
+  return (
+    <div className="aa-stack">
+      <section className="pl-panel" aria-label="Quarter predictor">
+        <Band title={`${name} · ${q3.col.label.replace("E", "")}, ${proj[1].col.label.replace("E", "")} and ${fyCur?.label ?? "FY"}`} unit="₹ Cr · actual quarters from the file, estimates from today's AUM">
+          <span className="vm-savebar">
+            <span className="vm-savenote">{msg ?? (!valid ? "Check the inputs" : dirty ? "Unsaved changes" : savedAtTxt ? `Saved for everyone · ${savedAtTxt}` : "Default inputs")}</span>
+            <button type="button" className="vm-savebtn" disabled={!dirty || !valid || saving} onClick={save}>
+              {saving ? "Saving..." : "Save"}
+            </button>
+          </span>
+        </Band>
+        <div className="aa-controls">
+          {inputs.map(([k, label, v, set]) => (
+            <label key={k} className="aa-field">
+              {label}
+              <input className="aa-input ms-in" inputMode="decimal" value={field(k, v)} onChange={(e) => edit(k, e.target.value, set)} />
+            </label>
+          ))}
+          <label className="aa-field">
+            Market share · opex a quarter
+            <input
+              className="aa-input"
+              readOnly
+              aria-readonly
+              tabIndex={-1}
+              style={{ background: "transparent", minWidth: 0, width: "11rem" }}
+              value={`${(model.share * 100).toFixed(1)}% · ₹${inr(model.opexQ, 1)} Cr`}
+            />
+          </label>
+        </div>
+        <p className="aa-note" style={{ padding: "0 12px 8px" }}>
+          <b>{q3.col.label.replace("E", "")} so far:</b> {q3.actualN} sessions to {fmtShort(model.lastRow.d)}, average industry {basisUnit} ₹{inr(q3.actualAvg)} Cr;{" "}
+          {q3.futureN} more sessions projected from today&apos;s ₹{inr(model.lastRow.aum)} Cr at {fc.aumGrowth}% a year. Starting MF yield = {lastQ.q} actual{" "}
+          {lastYield?.toFixed(2) ?? "—"} bps, then {fc.yieldChgQ}% a quarter.
+        </p>
+        <div className="ms-wrap">
+          <table className="ms-t">
+            <thead>
+              <tr>
+                <th scope="col"></th>
+                {cols.map((c) => (
+                  <th key={c.key} scope="col" className={c.est ? "qp-est" : ""}>
+                    {c.label}
+                    <br />
+                    <small>{c.sub}</small>
+                  </th>
+                ))}
+                {fyPrev && fyCur && <th scope="col">YoY</th>}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map(([label, fn, val, cls]) => {
+                const g = val ? yoy(val) : null;
+                return (
+                  <tr key={label} className={cls === "ms-strong" ? "ms-strong" : ""}>
+                    <th scope="row">{label}</th>
+                    {cols.map((c) => (
+                      <td key={c.key} className={`${c.est ? "qp-est" : ""} ${cls === "ms-yield" ? "ms-yield" : ""}`}>
+                        {fn(c)}
+                      </td>
+                    ))}
+                    {fyPrev && fyCur && <td>{g == null ? "" : `${g >= 0 ? "+" : ""}${(g * 100).toFixed(1)}%`}</td>}
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+        <p className="aa-note" style={{ padding: "8px 12px 12px" }}>
+          Shaded columns are estimates. Estimated quarters: MF revenue = average industry {basisUnit} × market share × MF yield ÷ 4; other revenue = {lastQ.q}{" "}
+          × (1 + growth) per quarter; opex = the quarterly opex from the AUM Predictor tab (Q4 grows by the opex growth). {fyCur?.label ?? "FY"} = the two reported
+          quarters + the two estimates. Market share and opex are edited and saved in the AUM Predictor tab; the inputs above are saved here for everyone.
+          Industry AUM follows the AUM switch at the top. Actuals from {QUARTERLY_SOURCE}.
+          {cur === "KFINTECH" &&
+            " * KFintech's file has no quarterly opex excluding depreciation, so its reported FY27 quarters use the opex input as an estimate and FY26 EBITDA is not shown."}
+        </p>
+      </section>
+    </div>
+  );
+}

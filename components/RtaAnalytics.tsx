@@ -5,9 +5,11 @@ import { computeFit, type FitSettings } from "@/lib/fit";
 import { describeView, sameView, type CompanyKey, type DashboardView, type SavedView, type Section } from "@/lib/view";
 import type { SavedValuation, ValuationConfig } from "@/lib/valuation";
 import type { SavedMarketShare } from "@/lib/marketShare";
+import type { SavedForecast } from "@/lib/forecast";
 import { fmtDow, inr } from "@/lib/stats";
 import AumSummary from "./sections/AumSummary";
 import Predictor from "./sections/Predictor";
+import QuarterPredictor from "./sections/QuarterPredictor";
 import Ratio from "./sections/Ratio";
 import Regression from "./sections/Regression";
 import Valuation from "./sections/Valuation";
@@ -29,6 +31,16 @@ const NAV: { key: Section; label: string; icon: React.ReactNode }[] = [
   },
   { key: "predictor", label: "AUM Predictor", icon: <path d="M2 12h4l3-7 4 14 3-7h6" /> },
   {
+    key: "quarters",
+    label: "Quarter Predictor",
+    icon: (
+      <>
+        <rect x="3" y="5" width="18" height="16" />
+        <path d="M3 10h18M8 3v4M16 3v4M8 15h3M13 15h3" />
+      </>
+    ),
+  },
+  {
     key: "ratio",
     label: "Ratio",
     icon: (
@@ -46,6 +58,7 @@ const NAV: { key: Section; label: string; icon: React.ReactNode }[] = [
 const TITLES: Record<Section, string> = {
   summary: "AUM Summary",
   predictor: "AUM Predictor",
+  quarters: "Quarter Predictor",
   ratio: "Ratio",
   regression: "Regression",
   valuation: "Valuation Model",
@@ -65,11 +78,13 @@ export default function RtaAnalytics({
   defaultView,
   valuations,
   marketShare,
+  forecast,
 }: {
   datasets: Dataset[];
   defaultView: SavedView;
   valuations: Record<string, SavedValuation>;
   marketShare: SavedMarketShare;
+  forecast: SavedForecast;
 }) {
   const live = useLive();
   const [company, setCompany] = useState<CompanyKey>(defaultView.company);
@@ -85,6 +100,7 @@ export default function RtaAnalytics({
   const [valSavedAll, setValSavedAll] = useState<Record<string, SavedValuation>>(valuations);
   const [valCfgAll, setValCfgAll] = useState<Record<string, ValuationConfig>>(valuations);
   const [msSaved, setMsSaved] = useState<SavedMarketShare>(marketShare);
+  const [fcSaved, setFcSaved] = useState<SavedForecast>(forecast);
   const valSaved = valSavedAll[company];
   const valCfg = valCfgAll[company];
   const setValCfg = (f: (c: ValuationConfig) => ValuationConfig) => setValCfgAll((all) => ({ ...all, [company]: f(all[company]) }));
@@ -261,6 +277,9 @@ export default function RtaAnalytics({
             {section === "ratio" && fit && <Ratio fit={fit} s={s} ticker={ds.company.ticker} basisUnit={BASIS_UNIT[basis]} priceNote={priceNote} />}
             {section === "regression" && fit && <Regression fit={fit} s={s} ticker={ds.company.ticker} modelledN={modelledN} priceNote={priceNote} />}
             {section === "predictor" && <Predictor all={all} s={s} basisUnit={BASIS_UNIT[basis]} company={company} marketShare={msSaved} onShareSaved={setMsSaved} />}
+            {section === "quarters" && (
+              <QuarterPredictor all={all} basisUnit={BASIS_UNIT[basis]} company={company} marketShare={msSaved} forecast={fcSaved} onSaved={setFcSaved} />
+            )}
             {section === "valuation" && (
               <Valuation
                 ds={ds}

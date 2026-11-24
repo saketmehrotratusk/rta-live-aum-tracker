@@ -186,3 +186,6 @@ body {
 .aa .ms-t tr.is-cur th, .aa .ms-t tr.is-cur td { background: #fbf3f3; }
 .aa .ms-t td.ms-yield { font-weight: 700; color: var(--pl-color-primary); }
 .aa .ms-t tr.ms-strong th, .aa .ms-t tr.ms-strong td { font-weight: 700; }
+/* Quarter Predictor: estimated columns */
+.aa .ms-t th.qp-est, .aa .ms-t td.qp-est { background: #f4f6fb; }
+.aa .ms-t thead th small { font: 400 10.5px/1.2 var(--pl-font-sans); letter-spacing: 0; text-transform: none; }

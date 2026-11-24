@@ -5,14 +5,8 @@ import { computeFit, type FitSettings } from "@/lib/fit";
 import { inr, mean } from "@/lib/stats";
 import { usePersisted } from "@/lib/persist";
 import { parseMarketShare, shareOf, type MarketShare, type SavedMarketShare } from "@/lib/marketShare";
-import quarterly from "@/data/rta_quarterly.json";
+import { mfRev, otherRev, QUARTERLY_SOURCE, QUARTERS, quarterMonths, RTAS } from "@/lib/quarterly";
 import { Band, Chg, Kv } from "../ui";
-
-const RTAS = [
-  { key: "CAMS", name: "CAMS" },
-  { key: "KFINTECH", name: "KFintech" },
-] as const;
-type RtaKey = (typeof RTAS)[number]["key"];
 
 const STARTS = [
   { v: 0, l: "Last close (0D)" },
@@ -21,41 +15,6 @@ const STARTS = [
   { v: 15, l: "15D avg" },
   { v: 20, l: "20D avg" },
 ];
-
-interface CamsQ {
-  mfAsset: number;
-  mfNonAsset: number;
-  nonMf: number;
-  total: number;
-  opex: number;
-  ebitda: number;
-}
-interface KfinQ {
-  mf: number;
-  issuer: number;
-  intl: number;
-  total: number;
-  pbit: number;
-  pat: number;
-}
-interface Quarter {
-  q: string;
-  end: string; // YYYY-MM, quarter-end month
-  camsShare: number;
-  CAMS: CamsQ;
-  KFINTECH: KfinQ;
-}
-const QUARTERS = quarterly.quarters as Quarter[];
-
-/** MF revenue that moves with industry AUM (CAMS: asset-based; KFintech: MF Solutions) and the rest. */
-const mfRev = (q: Quarter, k: RtaKey) => (k === "CAMS" ? q.CAMS.mfAsset : q.KFINTECH.mf);
-const otherRev = (q: Quarter, k: RtaKey) => (k === "CAMS" ? q.CAMS.mfNonAsset + q.CAMS.nonMf : q.KFINTECH.issuer + q.KFINTECH.intl);
-
-/** The three months of a quarter ending in YYYY-MM. */
-function quarterMonths(end: string) {
-  const [y, m] = end.split("-").map(Number);
-  return [m - 2, m - 1, m].map((mm) => `${y}-${String(mm).padStart(2, "0")}`);
-}
 
 export default function Predictor({
   all,
@@ -376,7 +335,7 @@ export default function Predictor({
           </table>
         </div>
         <p className="aa-note" style={{ padding: "8px 12px 12px" }}>
-          From {quarterly.source} (quarter-end columns; Mar-25 = Q4 FY25). Market share per quarter is CAMS&apos;s from that file; KFintech is 100 − CAMS.
+          From {QUARTERLY_SOURCE} (quarter-end columns; Mar-25 = Q4 FY25). Market share per quarter is CAMS&apos;s from that file; KFintech is 100 − CAMS.
           Industry AUM is the average of this dashboard&apos;s daily modelled {basisUnit} in each quarter, so the yield is on the same base as the AUM input
           above.
           {cur === "KFINTECH" && " The file has no quarterly EBITDA for KFintech (segment results are after depreciation), so PBIT and PAT are shown."}
