@@ -12,6 +12,7 @@ import AumSummary from "./sections/AumSummary";
 import Predictor from "./sections/Predictor";
 import QuarterPredictor from "./sections/QuarterPredictor";
 import AmcMapping from "./sections/AmcMapping";
+import Notes from "./sections/Notes";
 import type { AmcAaum, AmcAumRow } from "@/lib/load";
 import Ratio from "./sections/Ratio";
 import Regression from "./sections/Regression";
@@ -70,6 +71,17 @@ const NAV: { key: Section; label: string; icon: React.ReactNode; grey?: boolean 
       </>
     ),
   },
+  {
+    key: "notes",
+    label: "Other Notes",
+    grey: true,
+    icon: (
+      <>
+        <path d="M6 3h9l4 4v14H6z" />
+        <path d="M15 3v4h4M9 12h7M9 16h7" />
+      </>
+    ),
+  },
 ];
 
 const TITLES: Record<Section, string> = {
@@ -77,6 +89,7 @@ const TITLES: Record<Section, string> = {
   predictor: "AUM Predictor",
   quarters: "Quarter Predictor",
   amcs: "AMC Mapping",
+  notes: "Other Notes",
   ratio: "Ratio",
   regression: "Regression",
   valuation: "Valuation Model",
@@ -308,6 +321,7 @@ export default function RtaAnalytics({
             {section === "quarters" && (
               <QuarterPredictor all={all} aumRows={ds.aum} niftyNow={niftyNow} basis={basis} basisUnit={BASIS_UNIT[basis]} company={company} marketShare={msSaved} forecast={fcSaved} onSaved={setFcSaved} />
             )}
+            {section === "notes" && <Notes />}
             {section === "amcs" && <AmcMapping amc={amc} aaum={aaum} company={company} totalAumNow={ds.aum[ds.aum.length - 1].tot} camsShare={msSaved.camsShare} />}
             {section === "valuation" && (
               <Valuation
