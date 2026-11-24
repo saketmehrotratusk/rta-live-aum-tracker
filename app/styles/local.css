@@ -196,3 +196,5 @@ body {
 .aa .ss-del { all: unset; cursor: pointer; color: var(--pl-color-text-muted); font-size: 16px; padding: 0 6px; }
 .aa .ss-del:hover { color: var(--pl-color-primary); }
 .aa .ss-del:focus-visible { outline: 2px solid var(--pl-color-primary); }
+.aa .amc-src { text-align: left !important; white-space: normal !important; font-size: 12px; }
+.aa .amc-src a { color: var(--pl-color-primary); text-decoration: underline; }

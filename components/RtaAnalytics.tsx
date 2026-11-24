@@ -11,6 +11,8 @@ import { fmtDow, inr } from "@/lib/stats";
 import AumSummary from "./sections/AumSummary";
 import Predictor from "./sections/Predictor";
 import QuarterPredictor from "./sections/QuarterPredictor";
+import AmcMapping from "./sections/AmcMapping";
+import type { AmcAumRow } from "@/lib/load";
 import Ratio from "./sections/Ratio";
 import Regression from "./sections/Regression";
 import Valuation from "./sections/Valuation";
@@ -42,6 +44,18 @@ const NAV: { key: Section; label: string; icon: React.ReactNode }[] = [
     ),
   },
   {
+    key: "amcs",
+    label: "AMC Mapping",
+    icon: (
+      <>
+        <circle cx="6" cy="12" r="2.5" />
+        <circle cx="18" cy="6" r="2.5" />
+        <circle cx="18" cy="18" r="2.5" />
+        <path d="M8.3 11l7.4-4M8.3 13l7.4 4" />
+      </>
+    ),
+  },
+  {
     key: "ratio",
     label: "Ratio",
     icon: (
@@ -60,6 +74,7 @@ const TITLES: Record<Section, string> = {
   summary: "AUM Summary",
   predictor: "AUM Predictor",
   quarters: "Quarter Predictor",
+  amcs: "AMC Mapping",
   ratio: "Ratio",
   regression: "Regression",
   valuation: "Valuation Model",
@@ -80,12 +95,14 @@ export default function RtaAnalytics({
   valuations,
   marketShare,
   forecast,
+  amc,
 }: {
   datasets: Dataset[];
   defaultView: SavedView;
   valuations: Record<string, SavedValuation>;
   marketShare: SavedMarketShare;
   forecast: SavedForecast;
+  amc: { d: string | null; rows: AmcAumRow[] };
 }) {
   const live = useLive();
   const [company, setCompany] = useState<CompanyKey>(defaultView.company);
@@ -287,6 +304,7 @@ export default function RtaAnalytics({
             {section === "quarters" && (
               <QuarterPredictor all={all} aumRows={ds.aum} niftyNow={niftyNow} basis={basis} basisUnit={BASIS_UNIT[basis]} company={company} marketShare={msSaved} forecast={fcSaved} onSaved={setFcSaved} />
             )}
+            {section === "amcs" && <AmcMapping amc={amc} company={company} />}
             {section === "valuation" && (
               <Valuation
                 ds={ds}

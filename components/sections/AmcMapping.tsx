@@ -1,0 +1,154 @@
+"use client";
+import type { AmcAumRow } from "@/lib/load";
+import { AMC_RTA, RTA_EQUITY_SHARE } from "@/lib/amcRta";
+import { RTAS, type RtaKey } from "@/lib/quarterly";
+import { fmtShort, inr } from "@/lib/stats";
+import { Band, Chg } from "../ui";
+
+const pct = (v: number | null | undefined, dp = 1) => (v == null || !isFinite(v) ? "—" : `${(v * 100).toFixed(dp)}%`);
+const monthTxt = (ym: string) => {
+  const [y, m] = ym.split("-").map(Number);
+  return `${["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][m - 1]}-${String(y).slice(2)}`;
+};
+
+export default function AmcMapping({ amc, company }: { amc: { d: string | null; rows: AmcAumRow[] }; company: string }) {
+  const cur: RtaKey = company === "KFINTECH" ? "KFINTECH" : "CAMS";
+  if (!amc.d || !amc.rows.length) {
+    return <p className="aa-note">No AMC AUM snapshot yet: it is read from the AMC Live AUM Tracker after the 17:00 IST daily job.</p>;
+  }
+  const rows = amc.rows.map((r) => ({ ...r, map: AMC_RTA[r.slug] ?? null }));
+  const total = { rep: rows.reduce((a, r) => a + r.reportedAumCr, 0), live: rows.reduce((a, r) => a + r.liveAumCr, 0) };
+  const period = rows[0].reportPeriod;
+  const groups: { key: RtaKey | "UNMAPPED"; name: string }[] = [...RTAS, { key: "UNMAPPED", name: "Not mapped" }];
+  const summary = groups
+    .map((g) => {
+      const rs = rows.filter((r) => (r.map?.rta ?? "UNMAPPED") === g.key);
+      const rep = rs.reduce((a, r) => a + r.reportedAumCr, 0);
+      const live = rs.reduce((a, r) => a + r.liveAumCr, 0);
+      const avg = rs.reduce((a, r) => a + (r.avg90AumCr ?? r.liveAumCr), 0);
+      return { ...g, n: rs.length, listed: rs.filter((r) => r.map?.listed).length, rep, live, avg, share: live / total.live };
+    })
+    .filter((g) => g.n > 0);
+  const mine = rows.filter((r) => r.map?.rta === cur).sort((a, b) => b.liveAumCr - a.liveAumCr);
+  const mineLive = mine.reduce((a, r) => a + r.liveAumCr, 0);
+  const name = RTAS.find((r) => r.key === cur)!.name;
+  const unmapped = rows.filter((r) => !r.map?.rta);
+
+  return (
+    <div className="aa-stack">
+      <section className="pl-panel" aria-label="RTA equity AUM by AMC">
+        <Band title="RTA equity AUM by AMC client" unit={`₹ Cr · equity AUM of ${rows.length} AMCs · live as of ${fmtShort(amc.d)}`} />
+        <div className="ms-wrap" style={{ paddingTop: 10 }}>
+          <table className="ms-t">
+            <thead>
+              <tr>
+                <th scope="col">RTA</th>
+                <th scope="col">AMCs</th>
+                <th scope="col">Listed AMCs</th>
+                <th scope="col">Reported ({monthTxt(period)})</th>
+                <th scope="col">Live</th>
+                <th scope="col">90-day avg</th>
+                <th scope="col">Share of equity AUM (live)</th>
+                <th scope="col">Reported equity share</th>
+              </tr>
+            </thead>
+            <tbody>
+              {summary.map((g) => (
+                <tr key={g.key} className={g.key === cur ? "is-cur" : ""}>
+                  <th scope="row">{g.name}</th>
+                  <td>{g.n}</td>
+                  <td>{g.listed}</td>
+                  <td>{inr(g.rep)}</td>
+                  <td>{inr(g.live)}</td>
+                  <td>{inr(g.avg)}</td>
+                  <td className="ms-yield">{pct(g.share)}</td>
+                  <td>{g.key === "UNMAPPED" ? "" : pct(RTA_EQUITY_SHARE.value[g.key as RtaKey])}</td>
+                </tr>
+              ))}
+              <tr className="ms-strong">
+                <th scope="row">All AMCs</th>
+                <td>{rows.length}</td>
+                <td>{rows.filter((r) => r.map?.listed).length}</td>
+                <td>{inr(total.rep)}</td>
+                <td>{inr(total.live)}</td>
+                <td>{inr(rows.reduce((a, r) => a + (r.avg90AumCr ?? r.liveAumCr), 0))}</td>
+                <td>100%</td>
+                <td />
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p className="aa-note" style={{ padding: "8px 12px 12px" }}>
+          Equity AUM per AMC is read once a day (17:00 IST) from the public AMC Live AUM Tracker page, read-only: reported = month-end ({monthTxt(period)}),
+          live = repriced to the latest close, 90-day avg = average live AUM. Each AMC is mapped to the RTA that services its schemes (sources in the table
+          below). Reported equity share: {RTA_EQUITY_SHARE.source}.
+          {unmapped.length > 0 && ` Not mapped yet: ${unmapped.map((r) => r.name).join(", ")}.`}
+        </p>
+      </section>
+
+      <section className="pl-panel" aria-label="AMC clients">
+        <Band title={`${name} · AMC clients`} unit={`₹ Cr · equity AUM · ${mine.length} AMCs · ₹${inr(mineLive)} Cr live`} />
+        <div className="ms-wrap" style={{ paddingTop: 10 }}>
+          <table className="ms-t">
+            <thead>
+              <tr>
+                <th scope="col">AMC</th>
+                <th scope="col">Listed</th>
+                <th scope="col">Reported ({monthTxt(period)})</th>
+                <th scope="col">Live</th>
+                <th scope="col">Live vs reported</th>
+                <th scope="col">90-day avg</th>
+                <th scope="col">Share of {name}</th>
+                <th scope="col">Share of industry</th>
+                <th scope="col">Mapping source</th>
+              </tr>
+            </thead>
+            <tbody>
+              {mine.map((r) => (
+                <tr key={r.slug}>
+                  <th scope="row">{r.name}</th>
+                  <td>{r.map?.listed ?? ""}</td>
+                  <td>{inr(r.reportedAumCr)}</td>
+                  <td>{inr(r.liveAumCr)}</td>
+                  <td>
+                    <Chg v={r.liveAumCr / r.reportedAumCr - 1} />
+                  </td>
+                  <td>{inr(r.avg90AumCr)}</td>
+                  <td className="ms-yield">{pct(r.liveAumCr / mineLive)}</td>
+                  <td>{pct(r.liveAumCr / total.live)}</td>
+                  <td className="amc-src">
+                    {r.map?.url ? (
+                      <a href={r.map.url} target="_blank" rel="noopener noreferrer">
+                        {r.map.source}
+                      </a>
+                    ) : (
+                      r.map?.source
+                    )}
+                    {r.map?.confidence && r.map.confidence !== "high" && <small> · {r.map.confidence}</small>}
+                    {r.map?.note && <small> · {r.map.note}</small>}
+                  </td>
+                </tr>
+              ))}
+              <tr className="ms-strong">
+                <th scope="row">{name} total</th>
+                <td>{mine.filter((r) => r.map?.listed).length} listed</td>
+                <td>{inr(mine.reduce((a, r) => a + r.reportedAumCr, 0))}</td>
+                <td>{inr(mineLive)}</td>
+                <td>
+                  <Chg v={mineLive / mine.reduce((a, r) => a + r.reportedAumCr, 0) - 1} />
+                </td>
+                <td>{inr(mine.reduce((a, r) => a + (r.avg90AumCr ?? r.liveAumCr), 0))}</td>
+                <td>100%</td>
+                <td>{pct(mineLive / total.live)}</td>
+                <td />
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p className="aa-note" style={{ padding: "8px 12px 12px" }}>
+          Switch between CAMS and KFintech with the RTA tabs above. Listed = the AMC&apos;s NSE ticker. Mappings are from each AMC&apos;s AMFI member page (checked 24-Nov-2026); update lib/amcRta.ts if an AMC moves RTA.
+        </p>
+      </section>
+    </div>
+  );
+}

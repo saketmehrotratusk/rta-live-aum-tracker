@@ -182,3 +182,33 @@ export async function loadForecast(): Promise<SavedForecast> {
   const at = (data?.value as { savedAt?: unknown } | undefined)?.savedAt;
   return v ? { ...v, savedAt: typeof at === "string" ? at : null } : { ...DEFAULT_FORECAST, savedAt: null };
 }
+
+export interface AmcAumRow {
+  slug: string;
+  name: string;
+  reportPeriod: string;
+  reportedAumCr: number;
+  liveAumCr: number;
+  avg90AumCr: number | null;
+}
+/** Latest per-AMC equity AUM snapshot (read daily from the public AMC Live AUM Tracker page). */
+export async function loadAmcAum(): Promise<{ d: string | null; rows: AmcAumRow[] }> {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+  if (!url || !key) return { d: null, rows: [] };
+  const sb = createClient(url, key, { auth: { persistSession: false } });
+  const { data: last } = await sb.from("amc_equity_aum").select("d").order("d", { ascending: false }).limit(1).maybeSingle();
+  if (!last) return { d: null, rows: [] };
+  const { data } = await sb.from("amc_equity_aum").select("slug,name,report_period,reported_aum_cr,live_aum_cr,avg90_aum_cr").eq("d", last.d);
+  return {
+    d: String(last.d),
+    rows: (data ?? []).map((r) => ({
+      slug: String(r.slug),
+      name: String(r.name),
+      reportPeriod: String(r.report_period),
+      reportedAumCr: Number(r.reported_aum_cr),
+      liveAumCr: Number(r.live_aum_cr),
+      avg90AumCr: r.avg90_aum_cr == null ? null : Number(r.avg90_aum_cr),
+    })),
+  };
+}
