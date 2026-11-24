@@ -438,7 +438,7 @@ export default function Valuation({
           follow Base. Each target year (FY28 / FY29 / FY30) keeps its own PAT and revenue. Base{" "}
           {fromModel.pat && fromModel.rev ? (
             <>
-              PAT and revenue default to the <b>Annual Predictor</b> (Quarter Predictor tab, saved assumptions): {fy}E PAT ₹{inr(proj?.pat)} Cr, revenue ₹
+              PAT and revenue default to the <b>Annual Predictor</b> (Quarter Predictor tab, simple AUM growth method, saved assumptions): {fy}E PAT ₹{inr(proj?.pat)} Cr, revenue ₹
               {inr(proj?.rev)} Cr
             </>
           ) : (

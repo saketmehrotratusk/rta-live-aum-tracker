@@ -99,7 +99,7 @@ export default function QuarterPredictor({
     ["Opex (excl. depreciation)", (c) => star(c, inr(c.opex, 1)), (c) => c.opex],
     ["EBITDA", (c) => star(c, inr(c.ebitda, 1)), (c) => c.ebitda, "ms-strong"],
     ["EBITDA margin", (c) => star(c, pct(c.ebitda == null ? null : c.ebitda / c.total)), null],
-    ...(cur === "CAMS"
+    ...(true
       ? ([
           ["Other income", (c) => inr(c.oi, 1), (c) => c.oi],
           ["Interest", (c) => inr(c.int, 1), (c) => c.int],
@@ -122,7 +122,7 @@ export default function QuarterPredictor({
     ["yc", "MF yield change per quarter (%)", fc.yieldChgQ, (n) => ({ ...fc, yieldChgQ: n })],
     [`og${cur}`, `${name} other revenue growth per quarter (%)`, fc.otherGrowthQ[cur], (n) => ({ ...fc, otherGrowthQ: { ...fc.otherGrowthQ, [cur]: n } })],
     [`xg${cur}`, `${name} opex growth Q3 → Q4 (%)`, fc.opexGrowthQ[cur], (n) => ({ ...fc, opexGrowthQ: { ...fc.opexGrowthQ, [cur]: n } })],
-    ...(cur === "CAMS"
+    ...(true
       ? ([
           [`dep${cur}`, "Depreciation (₹ Cr a year)", fc.depY[cur], (n: number) => ({ ...fc, depY: { ...fc.depY, [cur]: n } })],
           [`oi${cur}`, "Other income (₹ Cr a quarter)", fc.otherIncQ[cur], (n: number) => ({ ...fc, otherIncQ: { ...fc.otherIncQ, [cur]: n } })],
@@ -206,13 +206,12 @@ export default function QuarterPredictor({
         </div>
         <p className="aa-note" style={{ padding: "8px 12px 12px" }}>
           Shaded columns are estimates. Estimated quarters: MF revenue = average industry {basisUnit} × market share × MF yield ÷ 4; other revenue = {lastQ.q}{" "}
-          × (1 + growth) per quarter; opex = the quarterly opex from the AUM Predictor tab (Q4 grows by the opex growth).
-          {cur === "CAMS" &&
-            ` PBT = EBITDA + other income − interest − depreciation (a quarter of the yearly figure); PAT = PBT × (1 − tax); EPS = PAT ÷ ${inr(model.shares, 2)} Cr shares (Sep-26 PAT ÷ EPS). Reported other income to EPS are CAMS's consolidated quarterly results.`} {fyCur?.label ?? "FY"} = the two reported
-          quarters + the two estimates. Market share and opex are edited and saved in the AUM Predictor tab; the inputs above are saved here for everyone.
+          × (1 + growth) per quarter; opex = {cur === "KFINTECH" ? `the latest reported quarter's opex (${lastQ.q}, ₹${inr(model.opexQ, 1)} Cr)` : "the quarterly opex from the AUM Predictor tab"} (Q4 grows by the opex growth).
+          {
+            ` PBT = EBITDA + other income − interest − depreciation (a quarter of the yearly figure); PAT = PBT × (1 − tax); EPS = PAT ÷ ${inr(model.shares, 2)} Cr shares (Sep-26 PAT ÷ EPS). Reported other income to EPS are ${name}'s consolidated quarterly results.`} {fyCur?.label ?? "FY"} = the two reported
+          quarters + the two estimates. Market share{cur === "CAMS" ? " and opex are" : " is"} edited and saved in the AUM Predictor tab; the inputs above are saved here for everyone.
           Industry AUM follows the AUM switch at the top. Actuals from {QUARTERLY_SOURCE}.
-          {cur === "KFINTECH" &&
-            " * KFintech's file has no quarterly opex excluding depreciation, so its reported FY27 quarters use the opex input as an estimate and FY26 EBITDA is not shown."}
+
         </p>
       </section>
       {fyCur && (

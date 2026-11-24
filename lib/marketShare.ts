@@ -9,7 +9,7 @@ export interface SavedMarketShare extends MarketShare {
   savedAt: string | null;
 }
 
-export const DEFAULT_MARKET_SHARE: MarketShare = { camsShare: 67, rev: { CAMS: 1171, KFINTECH: 892.3 }, opexQ: { CAMS: 215, KFINTECH: 263 } };
+export const DEFAULT_MARKET_SHARE: MarketShare = { camsShare: 67, rev: { CAMS: 1171, KFINTECH: 892.3 }, opexQ: { CAMS: 215, KFINTECH: 241 } }; // KFintech: Sep-26 quarter run rate
 
 const n = (v: unknown, lo: number, hi: number) => (typeof v === "number" && Number.isFinite(v) && v >= lo && v <= hi ? v : null);
 

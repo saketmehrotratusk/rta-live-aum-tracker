@@ -3,7 +3,7 @@
 import type { AumRow, Basis, Joined } from "./data";
 import { ANNUAL_YEARS, type Forecast } from "./forecast";
 import { shareOf, type MarketShare } from "./marketShare";
-import { CAMS_BELOW, mfRev, otherRev, QUARTERS, quarterAvg, quarterMonths, qShare, totalRev, type Quarter, type RtaKey } from "./quarterly";
+import { BELOW, KFIN_PL, mfRev, otherRev, QUARTERS, quarterAvg, quarterMonths, qShare, totalRev, type Quarter, type RtaKey } from "./quarterly";
 import { mean } from "./stats";
 
 export const DAY = 86400000;
@@ -61,16 +61,17 @@ export function quarterModel(all: Joined[], cur: RtaKey, fc: Forecast, marketSha
     const lastAvg = quarterAvg(all, lastQ.end);
     const lastYield = lastAvg ? ((mfRev(lastQ, cur) * 4) / (lastAvg * qShare(lastQ, cur))) * 1e4 : null;
     const share = shareOf(marketShare, cur);
-    const opexQ = marketShare.opexQ[cur];
+    // KFintech: opex at the latest reported quarter's run rate; CAMS: the AUM Predictor input.
+    const kfinLast = KFIN_PL[lastQ.end];
+    const opexQ = cur === "KFINTECH" && kfinLast ? kfinLast.opex : marketShare.opexQ[cur];
     const g = fc.aumGrowth / 100;
     const yc = fc.yieldChgQ / 100;
     const og = fc.otherGrowthQ[cur] / 100;
     const xg = fc.opexGrowthQ[cur] / 100;
-    // Shares from the latest reported PAT / EPS (CAMS); below-EBITDA lines from the inputs.
-    const lastBelow = CAMS_BELOW[lastQ.end];
+    // Shares from the latest reported PAT / EPS; below-EBITDA lines from the inputs.
+    const lastBelow = BELOW[cur][lastQ.end];
     const shares = lastBelow ? lastBelow.pat / lastBelow.eps : null;
     const below = (ebitda: number) => {
-      if (cur !== "CAMS") return { oi: null, int: null, dep: null, pbt: null, pat: null, eps: null };
       const oi = fc.otherIncQ[cur], int = fc.interestQ[cur], dep = fc.depY[cur] / 4;
       const pbt = ebitda + oi - int - dep;
       const pat = pbt * (1 - fc.taxPct[cur] / 100);
@@ -105,8 +106,7 @@ export function quarterModel(all: Joined[], cur: RtaKey, fc: Forecast, marketSha
     const curFy = fyOf(proj[0].col.key);
     const reported = (q: Quarter): Col => {
       const isCams = cur === "CAMS";
-      // KFintech's file has no quarterly opex excl. depreciation: FY27 quarters use the opex input (marked est.).
-      const opex = isCams ? q.CAMS.opex : fyOf(q.end) === curFy ? opexQ : null;
+      const opex = isCams ? q.CAMS.opex : KFIN_PL[q.end]?.opex ?? null;
       const total = totalRev(q, cur);
       return {
         key: q.end,
@@ -119,10 +119,10 @@ export function quarterModel(all: Joined[], cur: RtaKey, fc: Forecast, marketSha
         other: otherRev(q, cur),
         total,
         opex,
-        opexEst: !isCams && opex != null,
+        opexEst: false,
         ebitda: isCams ? q.CAMS.ebitda : opex == null ? null : total - opex,
-        ...(isCams && CAMS_BELOW[q.end]
-          ? CAMS_BELOW[q.end]
+        ...(BELOW[cur][q.end]
+          ? BELOW[cur][q.end]
           : { oi: null, int: null, dep: null, pbt: null, pat: null, eps: null }),
       };
     };
@@ -234,7 +234,7 @@ export function annualModel({
   });
 
   const y27 = fy27.aum ? (fy27.mf / (fy27.aum * fy27.share)) * 1e4 : null;
-  const below = cur === "CAMS";
+  const below = true;
   const years: Year[] = [
     ...(fy26
       ? [
@@ -324,7 +324,9 @@ export function annualModel({
 export function projectYears(all: Joined[], aumRows: AumRow[], basis: Basis, cur: RtaKey, fc: Forecast, ms: MarketShare, niftyNow: number) {
   const q = quarterModel(all, cur, fc, ms);
   if (!q.fyCur) return {};
-  const { years } = annualModel({ cur, basis, aumRows, niftyNow, fy26: q.fyPrev, fy27: q.fyCur, q4Aum: q.proj[1].col.aum, shares: q.shares, fc });
+  // The Valuation Model always takes the simple-AUM-growth path, whichever method the Annual Predictor shows.
+  const fcG: Forecast = { ...fc, annual: { ...fc.annual, method: "growth" } };
+  const { years } = annualModel({ cur, basis, aumRows, niftyNow, fy26: q.fyPrev, fy27: q.fyCur, q4Aum: q.proj[1].col.aum, shares: q.shares, fc: fcG });
   const out: Record<number, { pat: number | null; rev: number | null }> = {};
   for (const fy of ANNUAL_YEARS) {
     const y = years.find((x) => x.label === `FY${fy}E`);

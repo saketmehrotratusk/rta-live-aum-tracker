@@ -41,10 +41,10 @@ export const DEFAULT_FORECAST: Forecast = {
   yieldChgQ: -0.75,
   otherGrowthQ: { CAMS: 0, KFINTECH: 0 },
   opexGrowthQ: { CAMS: 0, KFINTECH: 0 },
-  depY: { CAMS: 100, KFINTECH: 0 },
-  otherIncQ: { CAMS: 14, KFINTECH: 0 },
-  interestQ: { CAMS: 1, KFINTECH: 0 },
-  taxPct: { CAMS: 25, KFINTECH: 25 },
+  depY: { CAMS: 100, KFINTECH: 112 }, // KFintech: Sep-26 quarter (28) × 4
+  otherIncQ: { CAMS: 14, KFINTECH: 8 },
+  interestQ: { CAMS: 1, KFINTECH: 2 },
+  taxPct: { CAMS: 25, KFINTECH: 28 },
   annual: {
     method: "nifty",
     nifty: [null, null, null, null],

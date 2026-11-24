@@ -50,7 +50,7 @@ export default function AnnualPredictor({
 }) {
   const a = fc.annual;
   const co = a.co[cur];
-  const below = cur === "CAMS";
+  const below = true;
   const { years, endAum, eqNow, debtNow, nNow, niftyAt, fys, asOf } = annualModel({ cur, basis, aumRows, niftyNow, fy26, fy27, q4Aum, shares, fc });
   const first = years.find((y) => y.label === fy27.label)!;
   const last = years[years.length - 1];
@@ -228,7 +228,8 @@ export default function AnnualPredictor({
         From {fy27.label}: market share moves by the pp change a year, the MF yield by the % change a year (compounded); MF revenue = average AUM × share × yield;
         other revenue and opex grow at their rates.
         {below && ` Other income and interest stay at ${fy27.label}'s level; depreciation grows at its rate; tax ${fc.taxPct[cur]}% (Quarter Predictor input); EPS on ${inr(shares, 2)} Cr shares.`}{" "}
-        All inputs here are saved for everyone with Save.
+        All inputs here are saved for everyone with Save. The Valuation Model takes FY28E–FY30E PAT and revenue from the simple AUM growth method
+        ({a.growth}% a year), whichever method is shown here.
       </p>
     </section>
   );
