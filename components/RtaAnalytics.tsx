@@ -326,7 +326,7 @@ export default function RtaAnalytics({
               />
             )}
 
-            {section === "summary" && <AumSummary aum={ds.aum} basis={basis} asOf={ds.asOf} debtRate={ds.debtRate} />}
+            {section === "summary" && <AumSummary aum={ds.aum} basis={basis} asOf={ds.asOf} debtRate={ds.debtRate} company={company} />}
             {section === "ratio" && fit && <Ratio fit={fit} s={s} ticker={ds.company.ticker} basisUnit={BASIS_UNIT[basis]} priceNote={priceNote} />}
             {section === "regression" && fit && <Regression fit={fit} s={s} ticker={ds.company.ticker} modelledN={modelledN} priceNote={priceNote} />}
             {section === "predictor" && <Predictor all={all} s={s} basisUnit={BASIS_UNIT[basis]} company={company} marketShare={msSaved} onShareSaved={setMsSaved} />}

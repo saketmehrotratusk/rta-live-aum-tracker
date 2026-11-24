@@ -4,6 +4,8 @@ import type { AumRow, Basis } from "@/lib/data";
 import { BASIS_TITLE, BASIS_UNIT } from "@/lib/data";
 import { dow, fq, fy, inr, mean, monthFull, parseD } from "@/lib/stats";
 import { Chg } from "../ui";
+import { rtaShareFor } from "@/lib/rtaShare";
+import type { RtaKey } from "@/lib/quarterly";
 
 type Bucket = { key: string; label: string; vals: number[] };
 
@@ -59,7 +61,29 @@ function useRows(initial: string[]) {
   return [rows, (i: number, v: string) => setRows((r) => r.map((x, j) => (j === i ? v : x)))] as const;
 }
 
-export default function AumSummary({ aum, basis, asOf, debtRate }: { aum: AumRow[]; basis: Basis; asOf: string; debtRate: number }) {
+export default function AumSummary({
+  aum: industry,
+  basis,
+  asOf,
+  debtRate,
+  company,
+}: {
+  aum: AumRow[];
+  basis: Basis;
+  asOf: string;
+  debtRate: number;
+  company: RtaKey;
+}) {
+  // The RTA's own AUM: industry AUM × its share for that fiscal quarter (KFintech = industry − CAMS).
+  const aum = useMemo(
+    () =>
+      industry.map((r) => {
+        const q = `${fy(r.d)}-Q${fq(r.d)}`;
+        const st = rtaShareFor(company, q, false), se = rtaShareFor(company, q, true);
+        return { ...r, tot: r.tot * st, ehs: r.ehs * se, eq: r.eq * se };
+      }),
+    [industry, company],
+  );
   const [hideWeekday, setHideWeekday] = useState(true);
 
   const years = useMemo(() => bucketize(aum, basis, (d) => [String(fy(d)), `FY ${fy(d)}`]), [aum, basis]);
@@ -121,13 +145,14 @@ export default function AumSummary({ aum, basis, asOf, debtRate }: { aum: AumRow
   });
   const DOW = ["", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday"];
 
-  const title = BASIS_TITLE[basis];
+  const rtaName = company === "CAMS" ? "CAMS" : "KFintech";
+  const title = BASIS_TITLE[basis].replace("Industry", rtaName);
 
   return (
     <>
       <section className="pl-panel" aria-label={title}>
         <div className="pl-band">
-          {title} <span className="pl-band-unit">₹ Cr · daily avg · {BASIS_UNIT[basis]}</span>
+          {title} <span className="pl-band-unit">₹ Cr · daily avg · industry × {rtaName} share{company === "KFINTECH" ? " (100% − CAMS)" : ""}</span>
           <label className="pl-band-toggle">
             <input type="checkbox" checked={hideWeekday} onChange={(e) => setHideWeekday(e.target.checked)} />
             Hide weekday tables
@@ -277,7 +302,9 @@ export default function AumSummary({ aum, basis, asOf, debtRate }: { aum: AumRow
         </div>
       </section>
       <p className="aa-note">
-        Every figure is the average daily industry {BASIS_UNIT[basis]} over the window (sum of daily values ÷ trading days), data to {asOf}. Only
+        {rtaName}&apos;s AUM = daily industry {BASIS_UNIT[basis]} × {rtaName}&apos;s market share for that quarter (Market Share tab: CAMS MF AAUM ÷ AMFI
+        industry AAUM{company === "KFINTECH" ? "; KFintech = 100% − CAMS" : ""}{basis === "tot" ? "" : "; equity bases use the share of the two RTAs' equity AAUM"}).
+        Quarters after the latest reported one ({"Q2 FY27"}) use its share. Every figure is the average daily {rtaName} {BASIS_UNIT[basis]} over the window (sum of daily values ÷ trading days), data to {asOf}. Only
         month-end values are actual; days in between are modelled.{" "}
         {basis === "tot"
           ? `Equity, hybrid, solution-oriented and others move with NIFTY 500, with each month's unexplained gap phased in evenly by trading day; debt (excl. liquid and overnight) grows at ${(debtRate * 100).toFixed(1)}% a year by calendar day, with its month-end gap (net flows) phased in the same way. `

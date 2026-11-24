@@ -50,3 +50,24 @@ export const MOSL_QUOTES: Record<RtaKey, { q: string; text: string; src: string 
 };
 
 export const AMFI_AAUM_API = "https://www.amfiindia.com/api/average-aum-fundwise";
+
+const QKEY = (q: string) => `${2000 + Number(q.slice(4))}-Q${q[1]}`; // "Q2FY27" -> "2027-Q2" (fy(d)-Q fq(d))
+const SHARE_BY_Q = new Map(
+  RTA_SHARE.map((r) => {
+    const ce = r.reported.CAMS * r.equityPct.CAMS, ke = r.reported.KFINTECH * r.equityPct.KFINTECH;
+    return [QKEY(r.q), { tot: (r.reported.CAMS * 1e5) / r.industryCr, eq: ce / (ce + ke) }] as const;
+  }),
+);
+const FIRST_Q = SHARE_BY_Q.get(QKEY(RTA_SHARE[0].q))!, LAST_Q = SHARE_BY_Q.get(QKEY(RTA_SHARE[RTA_SHARE.length - 1].q))!;
+
+/**
+ * An RTA's share of industry AUM for a fiscal quarter key "YYYY-Qn" (fiscal year, fiscal quarter).
+ * CAMS = CAMS AAUM ÷ AMFI industry; KFintech = 1 − CAMS. Equity bases use the share of the two RTAs' equity AAUM.
+ * Before Q1 FY23 the first quarter's share is used; after the latest reported quarter, the latest share.
+ */
+export function rtaShareFor(company: RtaKey, qKey: string, equity: boolean): number {
+  let s = SHARE_BY_Q.get(qKey);
+  if (!s) s = qKey < QKEY(RTA_SHARE[0].q) ? FIRST_Q : LAST_Q;
+  const cams = equity ? s.eq : s.tot;
+  return company === "CAMS" ? cams : 1 - cams;
+}
