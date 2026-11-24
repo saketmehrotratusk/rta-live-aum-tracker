@@ -24,7 +24,7 @@ export interface AnnualCo {
 }
 export interface Annual {
   method: AumMethod;
-  nifty: (number | null)[]; // NIFTY 500 at end-March FY27..FY30 (null = today's level +12% a year)
+  nifty: (number | null)[]; // NIFTY 50 at end-March FY27..FY30 (null = today's level +12% a year)
   flowPct: number; // net inflows into the NIFTY-linked AUM, % of AUM a year
   debtGrowth: number; // debt AUM growth, % a year (Total basis)
   growth: number; // simple AUM growth, % a year

@@ -189,3 +189,10 @@ body {
 /* Quarter Predictor: estimated columns */
 .aa .ms-t th.qp-est, .aa .ms-t td.qp-est { background: #f4f6fb; }
 .aa .ms-t thead th small { font: 400 10.5px/1.2 var(--pl-font-sans); letter-spacing: 0; text-transform: none; }
+/* Sell-side triangulation */
+.aa .ss-t td.vs-in .vm-in { width: 5.6rem; text-align: right; }
+.aa .ss-t .ss-name { width: 9rem; text-align: left; font-weight: 600; }
+.aa .ss-t tr.ss-sum th, .aa .ss-t tr.ss-sum td { background: #fafafa; }
+.aa .ss-del { all: unset; cursor: pointer; color: var(--pl-color-text-muted); font-size: 16px; padding: 0 6px; }
+.aa .ss-del:hover { color: var(--pl-color-primary); }
+.aa .ss-del:focus-visible { outline: 2px solid var(--pl-color-primary); }

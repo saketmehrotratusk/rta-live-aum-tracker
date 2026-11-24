@@ -37,8 +37,20 @@ export interface ValMethods {
   fitMa: number;
   fitToday: number;
 }
+/** A sell-side broker's estimates (₹ Cr) for FY28 / FY29 / FY30 and target price (₹). */
+export interface Broker {
+  name: string;
+  rev: [number | null, number | null, number | null];
+  pat: [number | null, number | null, number | null];
+  tp: number | null;
+}
+export const MAX_BROKERS = 10;
+export const blankBroker = (name: string): Broker => ({ name, rev: [null, null, null], pat: [null, null, null], tp: null });
+export const DEFAULT_BROKERS: Broker[] = [blankBroker("Motilal Oswal"), blankBroker("360 ONE")];
+
 export interface ValuationConfig {
   inputs: ValInputs;
+  brokers: Broker[];
   weights: ValWeights;
   methods: ValMethods;
   bandRange: Range;
@@ -68,6 +80,7 @@ export const DEFAULT_VALUATION: ValuationConfig = {
   weights: { ratio: 30, fit: 15, pe: 50, ps: 5 },
   methods: { ratioRange: "3Y", ratioMa: 10, ratioToday: 0, fitRange: "3Y", fitMa: 10, fitToday: 0 },
   bandRange: "3Y",
+  brokers: DEFAULT_BROKERS,
 };
 
 const numIn = (v: unknown, lo: number, hi: number): number | null | undefined => {
@@ -116,11 +129,25 @@ export function parseValuation(v: unknown): ValuationConfig | null {
   if (Object.values(methods).some((x) => x == null)) return null;
   const bandRange = rng(o.bandRange);
   if (!bandRange) return null;
+  // brokers added later: configs saved before them get the default list
+  let brokers: Broker[] | null = DEFAULT_BROKERS;
+  if (o.brokers !== undefined) {
+    if (!Array.isArray(o.brokers) || o.brokers.length > MAX_BROKERS) return null;
+    brokers = [];
+    for (const b of o.brokers as unknown[]) {
+      const x = (b ?? {}) as Record<string, unknown>;
+      const name = typeof x.name === "string" ? x.name.trim().slice(0, 40) : null;
+      const rev = trio(x.rev, 0, 1e7), patB = trio(x.pat, 0, 1e7), tp = numIn(x.tp, 0, 1e6);
+      if (name == null || !rev || !patB || tp === undefined) return null;
+      brokers.push({ name, rev, pat: patB, tp });
+    }
+  }
   return {
     inputs: { year, pat, rev, pat29, rev29, pat30, rev30, shares, pe, ps, d27, dYr, d26 },
     weights: weights as ValWeights,
     methods: methods as ValMethods,
     bandRange,
+    brokers,
   };
 }
 

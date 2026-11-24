@@ -5,37 +5,13 @@ import { ANNUAL_YEARS, type AnnualCo, type AumMethod, type Forecast } from "@/li
 import type { RtaKey } from "@/lib/quarterly";
 import { fmtShort, inr } from "@/lib/stats";
 import { Band } from "../ui";
-import type { Col } from "./QuarterPredictor";
+import { annualModel, NIFTY_AUTO, TARGET_AUTO, type Col, type Year } from "@/lib/projection";
 
-const DAY = 86400000;
-const NIFTY_AUTO = 0.12; // blank NIFTY 500 level = today's level +12% a year
-const TARGET_AUTO = 0.15; // blank AUM target = +15% a year
 const METHODS: { v: AumMethod; l: string }[] = [
-  { v: "nifty", l: "NIFTY 500 levels + flows" },
+  { v: "nifty", l: "NIFTY 50 levels + flows" },
   { v: "growth", l: "Simple AUM growth" },
   { v: "target", l: "Industry AUM targets" },
 ];
-
-interface Year {
-  label: string;
-  sub: string;
-  est: boolean;
-  endAum: number | null;
-  aum: number | null;
-  share: number | null;
-  yieldBps: number | null;
-  mf: number | null;
-  other: number | null;
-  total: number | null;
-  opex: number | null;
-  ebitda: number | null;
-  oi: number | null;
-  int: number | null;
-  dep: number | null;
-  pbt: number | null;
-  pat: number | null;
-  eps: number | null;
-}
 
 export default function AnnualPredictor({
   cur,
@@ -43,6 +19,7 @@ export default function AnnualPredictor({
   basis,
   basisUnit,
   aumRows,
+  niftyNow,
   fy26,
   fy27,
   q4Aum,
@@ -59,6 +36,7 @@ export default function AnnualPredictor({
   basis: Basis;
   basisUnit: string;
   aumRows: AumRow[];
+  niftyNow: number;
   fy26: Col | null;
   fy27: Col;
   q4Aum: number | null;
@@ -72,115 +50,8 @@ export default function AnnualPredictor({
 }) {
   const a = fc.annual;
   const co = a.co[cur];
-  const L = aumRows[aumRows.length - 1];
-  const nNow = L.n500;
-  // the NIFTY-linked part and the debt part of today's AUM on the dashboard's basis
-  const eqNow = basis === "tot" ? L.exd : basis === "ehs" ? L.ehs : L.eq;
-  const debtNow = basis === "tot" ? L.debt : 0;
-  const yrsFromNow = (fy: number) => (Date.parse(`20${fy}-03-31T00:00:00Z`) - Date.parse(L.d + "T00:00:00Z")) / DAY / 365;
-  const fys = [27, ...ANNUAL_YEARS];
-  const niftyAt = (i: number) => a.nifty[i] ?? nNow * Math.pow(1 + NIFTY_AUTO, yrsFromNow(fys[i]));
-
-  // Year-end (31 March) industry AUM by method; the year's average AUM = mean of its opening and closing levels.
-  const endAum = fys.map((fy, i) => {
-    const t = yrsFromNow(fy);
-    if (a.method === "nifty") return eqNow * (niftyAt(i) / nNow) * Math.pow(1 + a.flowPct / 100, t) + debtNow * Math.pow(1 + a.debtGrowth / 100, t);
-    if (a.method === "target") {
-      if (i === 0) return q4Aum;
-      return a.target[i - 1] ?? (q4Aum == null ? null : q4Aum * Math.pow(1 + TARGET_AUTO, fy - 27));
-    }
-    return null;
-  });
-  const avgAum = ANNUAL_YEARS.map((fy, k) => {
-    if (a.method === "growth") return fy27.aum == null ? null : fy27.aum * Math.pow(1 + a.growth / 100, fy - 27);
-    const s = endAum[k], e = endAum[k + 1];
-    return s == null || e == null ? null : (s + e) / 2;
-  });
-
-  const y27 = fy27.aum ? (fy27.mf / (fy27.aum * fy27.share)) * 1e4 : null;
   const below = cur === "CAMS";
-  const years: Year[] = [
-    ...(fy26
-      ? [
-          {
-            label: fy26.label,
-            sub: "actual",
-            est: false,
-            endAum: null,
-            aum: fy26.aum,
-            share: fy26.share,
-            yieldBps: fy26.aum ? (fy26.mf / (fy26.aum * fy26.share)) * 1e4 : null,
-            mf: fy26.mf,
-            other: fy26.other,
-            total: fy26.total,
-            opex: fy26.opex,
-            ebitda: fy26.ebitda,
-            oi: fy26.oi,
-            int: fy26.int,
-            dep: fy26.dep,
-            pbt: fy26.pbt,
-            pat: fy26.pat,
-            eps: fy26.eps,
-          },
-        ]
-      : []),
-    {
-      label: fy27.label,
-      sub: "Quarter Predictor",
-      est: true,
-      endAum: a.method === "growth" ? null : endAum[0],
-      aum: fy27.aum,
-      share: fy27.share,
-      yieldBps: y27,
-      mf: fy27.mf,
-      other: fy27.other,
-      total: fy27.total,
-      opex: fy27.opex,
-      ebitda: fy27.ebitda,
-      oi: fy27.oi,
-      int: fy27.int,
-      dep: fy27.dep,
-      pbt: fy27.pbt,
-      pat: fy27.pat,
-      eps: fy27.eps,
-    },
-    ...ANNUAL_YEARS.map((fy, k): Year => {
-      const n = fy - 27;
-      const aum = avgAum[k];
-      const share = Math.max(0, fy27.share + (n * co.shareChgPp) / 100);
-      const yieldBps = y27 == null ? null : y27 * Math.pow(1 + co.yieldChgY / 100, n);
-      const mf = aum == null || yieldBps == null ? null : (aum * share * yieldBps) / 1e4;
-      const other = fy27.other * Math.pow(1 + co.otherGrowthY / 100, n);
-      const total = mf == null ? null : mf + other;
-      const opex = fy27.opex == null ? null : fy27.opex * Math.pow(1 + co.opexGrowthY / 100, n);
-      const ebitda = total == null || opex == null ? null : total - opex;
-      const oi = below ? fy27.oi : null; // flat
-      const int = below ? fy27.int : null; // flat
-      const dep = below && fy27.dep != null ? fy27.dep * Math.pow(1 + co.depGrowthY / 100, n) : null;
-      const pbt = below && ebitda != null && oi != null && int != null && dep != null ? ebitda + oi - int - dep : null;
-      const pat = pbt == null ? null : pbt * (1 - fc.taxPct[cur] / 100);
-      return {
-        label: `FY${fy}E`,
-        sub: "",
-        est: true,
-        endAum: a.method === "growth" ? null : endAum[k + 1],
-        aum,
-        share,
-        yieldBps,
-        mf,
-        other,
-        total,
-        opex,
-        ebitda,
-        oi,
-        int,
-        dep,
-        pbt,
-        pat,
-        eps: pat != null && shares ? pat / shares : null,
-      };
-    }),
-  ];
+  const { years, endAum, eqNow, debtNow, nNow, niftyAt, fys, asOf } = annualModel({ cur, basis, aumRows, niftyNow, fy26, fy27, q4Aum, shares, fc });
   const first = years.find((y) => y.label === fy27.label)!;
   const last = years[years.length - 1];
   const cagrN = ANNUAL_YEARS[ANNUAL_YEARS.length - 1] - 27;
@@ -246,7 +117,7 @@ export default function AnnualPredictor({
           <>
             {fys.map((fy, i) => (
               <label key={fy} className="aa-field">
-                NIFTY 500 · Mar-{fy}
+                NIFTY 50 · Mar-{fy}
                 <input
                   className="aa-input ms-in"
                   inputMode="decimal"
@@ -342,9 +213,9 @@ export default function AnnualPredictor({
       <p className="aa-note" style={{ padding: "8px 12px 12px" }}>
         {a.method === "nifty" && (
           <>
-            End-March AUM = today&apos;s NIFTY-linked {basis === "tot" ? "AUM (equity + hybrid + solution + others)" : basisUnit} ₹{inr(eqNow)} Cr × (NIFTY 500 level ÷ today&apos;s {inr(nNow)}) × (1 +
+            End-March AUM = today&apos;s NIFTY-linked {basis === "tot" ? "AUM (equity + hybrid + solution + others)" : basisUnit} ₹{inr(eqNow)} Cr × (NIFTY 50 level ÷ today&apos;s {inr(nNow)}) × (1 +
             net inflows) per year{basis === "tot" && <>, plus today&apos;s debt AUM ₹{inr(debtNow)} Cr × (1 + debt growth) per year</>}. Blank NIFTY levels = today +{NIFTY_AUTO * 100}% a year
-            (as of {fmtShort(L.d)}).{" "}
+            (as of {fmtShort(asOf)}).{" "}
           </>
         )}
         {a.method === "growth" && <>Year-average AUM = {fy27.label}&apos;s average × (1 + growth) per year. </>}

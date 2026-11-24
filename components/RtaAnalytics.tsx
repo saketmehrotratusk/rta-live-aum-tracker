@@ -6,6 +6,7 @@ import { describeView, sameView, type CompanyKey, type DashboardView, type Saved
 import type { SavedValuation, ValuationConfig } from "@/lib/valuation";
 import type { SavedMarketShare } from "@/lib/marketShare";
 import type { SavedForecast } from "@/lib/forecast";
+import { projectYears } from "@/lib/projection";
 import { fmtDow, inr } from "@/lib/stats";
 import AumSummary from "./sections/AumSummary";
 import Predictor from "./sections/Predictor";
@@ -128,6 +129,12 @@ export default function RtaAnalytics({
   }
 
   const all = useMemo(() => joined(ds, basis), [ds, basis]);
+  // FY28E–FY30E PAT / revenue from the saved Quarter + Annual Predictor assumptions, for the Valuation Model.
+  const niftyNow = ds.prices[ds.prices.length - 1].nifty;
+  const projected = useMemo(
+    () => projectYears(all, ds.aum, basis, company, fcSaved, msSaved, niftyNow),
+    [all, ds.aum, basis, company, fcSaved, msSaved, niftyNow],
+  );
   const fit = useMemo(() => computeFit(all, s), [all, s]);
   const modelledN = useMemo(() => {
     if (!fit) return 0;
@@ -278,7 +285,7 @@ export default function RtaAnalytics({
             {section === "regression" && fit && <Regression fit={fit} s={s} ticker={ds.company.ticker} modelledN={modelledN} priceNote={priceNote} />}
             {section === "predictor" && <Predictor all={all} s={s} basisUnit={BASIS_UNIT[basis]} company={company} marketShare={msSaved} onShareSaved={setMsSaved} />}
             {section === "quarters" && (
-              <QuarterPredictor all={all} aumRows={ds.aum} basis={basis} basisUnit={BASIS_UNIT[basis]} company={company} marketShare={msSaved} forecast={fcSaved} onSaved={setFcSaved} />
+              <QuarterPredictor all={all} aumRows={ds.aum} niftyNow={niftyNow} basis={basis} basisUnit={BASIS_UNIT[basis]} company={company} marketShare={msSaved} forecast={fcSaved} onSaved={setFcSaved} />
             )}
             {section === "valuation" && (
               <Valuation
@@ -288,6 +295,7 @@ export default function RtaAnalytics({
                 cfg={valCfg}
                 setCfg={setValCfg}
                 saved={valSaved}
+                projected={projected}
                 onSaved={(v) => {
                   setValSavedAll((all) => ({ ...all, [company]: v }));
                   setValCfgAll((all) => ({ ...all, [company]: v }));

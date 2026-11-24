@@ -2,64 +2,17 @@
 import { useMemo, useState, type ReactNode } from "react";
 import type { AumRow, Basis, Joined } from "@/lib/data";
 import { parseForecast, type AumMethod, type Forecast, type SavedForecast } from "@/lib/forecast";
-import { shareOf, type SavedMarketShare } from "@/lib/marketShare";
-import { CAMS_BELOW, mfRev, otherRev, QUARTERLY_SOURCE, QUARTERS, quarterAvg, quarterMonths, qShare, RTAS, totalRev, type Quarter, type RtaKey } from "@/lib/quarterly";
-import { fmtShort, inr, mean } from "@/lib/stats";
+import type { SavedMarketShare } from "@/lib/marketShare";
+import { QUARTERLY_SOURCE, RTAS, type RtaKey } from "@/lib/quarterly";
+import { quarterModel, type Col } from "@/lib/projection";
+import { fmtShort, inr } from "@/lib/stats";
 import { Band } from "../ui";
 import AnnualPredictor from "./AnnualPredictor";
-
-const DAY = 86400000;
-const addMonths = (end: string, k: number) => {
-  const [y, m] = end.split("-").map(Number);
-  const t = y * 12 + (m - 1) + k;
-  return `${Math.floor(t / 12)}-${String((t % 12) + 1).padStart(2, "0")}`;
-};
-/** "Q3 FY27" for a quarter ending in YYYY-MM (Indian fiscal year, April–March). */
-const fyLabel = (end: string) => {
-  const [y, m] = end.split("-").map(Number);
-  return `Q${{ 6: 1, 9: 2, 12: 3, 3: 4 }[m]} FY${String(m <= 3 ? y : y + 1).slice(2)}`;
-};
-const monTxt = (end: string) => {
-  const [y, m] = end.split("-").map(Number);
-  return `${["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][m - 1]}-${String(y).slice(2)}`;
-};
-/** Weekdays after `from` up to the end of month `end` (YYYY-MM): the sessions still to come (holidays ignored). */
-function weekdaysAfter(from: string, end: string) {
-  const [y, m] = end.split("-").map(Number);
-  const last = Date.UTC(y, m, 0);
-  const out: string[] = [];
-  for (let t = Date.parse(from + "T00:00:00Z") + DAY; t <= last; t += DAY) {
-    const wd = new Date(t).getUTCDay();
-    if (wd !== 0 && wd !== 6) out.push(new Date(t).toISOString().slice(0, 10));
-  }
-  return out;
-}
-
-export interface Col {
-  key: string;
-  label: string;
-  sub: string;
-  est: boolean;
-  aum: number | null; // quarter-average industry AUM (FY: mean of quarters)
-  share: number;
-  mf: number;
-  other: number;
-  total: number;
-  opex: number | null;
-  opexEst: boolean;
-  ebitda: number | null;
-  // below EBITDA (CAMS)
-  oi: number | null;
-  int: number | null;
-  dep: number | null;
-  pbt: number | null;
-  pat: number | null;
-  eps: number | null;
-}
 
 export default function QuarterPredictor({
   all,
   aumRows,
+  niftyNow,
   basis,
   basisUnit,
   company,
@@ -69,6 +22,7 @@ export default function QuarterPredictor({
 }: {
   all: Joined[];
   aumRows: AumRow[];
+  niftyNow: number;
   basis: Basis;
   basisUnit: string;
   company: string;
@@ -121,109 +75,7 @@ export default function QuarterPredictor({
     }
   }
 
-  const model = useMemo(() => {
-    const lastRow = all[all.length - 1];
-    const lastQ = QUARTERS[QUARTERS.length - 1];
-    const lastAvg = quarterAvg(all, lastQ.end);
-    const lastYield = lastAvg ? ((mfRev(lastQ, cur) * 4) / (lastAvg * qShare(lastQ, cur))) * 1e4 : null;
-    const share = shareOf(marketShare, cur);
-    const opexQ = marketShare.opexQ[cur];
-    const g = fc.aumGrowth / 100;
-    const yc = fc.yieldChgQ / 100;
-    const og = fc.otherGrowthQ[cur] / 100;
-    const xg = fc.opexGrowthQ[cur] / 100;
-    // Shares from the latest reported PAT / EPS (CAMS); below-EBITDA lines from the inputs.
-    const lastBelow = CAMS_BELOW[lastQ.end];
-    const shares = lastBelow ? lastBelow.pat / lastBelow.eps : null;
-    const below = (ebitda: number) => {
-      if (cur !== "CAMS") return { oi: null, int: null, dep: null, pbt: null, pat: null, eps: null };
-      const oi = fc.otherIncQ[cur], int = fc.interestQ[cur], dep = fc.depY[cur] / 4;
-      const pbt = ebitda + oi - int - dep;
-      const pat = pbt * (1 - fc.taxPct[cur] / 100);
-      return { oi, int, dep, pbt, pat, eps: shares ? pat / shares : null };
-    };
-
-    // Projected quarters: the two after the last reported one (Q3 and Q4 FY27).
-    const proj = [1, 2].map((k) => {
-      const end = addMonths(lastQ.end, 3 * k);
-      const months = quarterMonths(end);
-      const actual = all.filter((r) => months.includes(r.d.slice(0, 7)));
-      const future = weekdaysAfter(lastRow.d, end).filter((d) => months.includes(d.slice(0, 7)));
-      const futAum = future.map((d) => lastRow.aum * Math.pow(1 + g, (Date.parse(d) - Date.parse(lastRow.d)) / DAY / 365));
-      const vals = [...actual.map((r) => r.aum), ...futAum];
-      const aum = vals.length ? mean(vals) : null;
-      const y = lastYield == null ? null : lastYield * Math.pow(1 + yc, k);
-      const mf = aum != null && y != null ? (aum * share * y) / 1e4 / 4 : 0;
-      const other = otherRev(lastQ, cur) * Math.pow(1 + og, k);
-      const total = mf + other;
-      const opex = opexQ * Math.pow(1 + xg, k - 1);
-      return {
-        col: { key: end, label: `${fyLabel(end)}E`, sub: monTxt(end), est: true, aum, share, mf, other, total, opex, opexEst: false, ebitda: total - opex, ...below(total - opex) } as Col,
-        actualN: actual.length,
-        futureN: future.length,
-        actualAvg: actual.length ? mean(actual.map((r) => r.aum)) : null,
-        y,
-      };
-    });
-
-    // Reported quarters of the current fiscal year (FY27: Jun-26, Sep-26) and the previous year (FY26).
-    const fyOf = (end: string) => fyLabel(end).split(" ")[1];
-    const curFy = fyOf(proj[0].col.key);
-    const reported = (q: Quarter): Col => {
-      const isCams = cur === "CAMS";
-      // KFintech's file has no quarterly opex excl. depreciation: FY27 quarters use the opex input (marked est.).
-      const opex = isCams ? q.CAMS.opex : fyOf(q.end) === curFy ? opexQ : null;
-      const total = totalRev(q, cur);
-      return {
-        key: q.end,
-        label: fyLabel(q.end),
-        sub: q.q,
-        est: false,
-        aum: quarterAvg(all, q.end),
-        share: qShare(q, cur),
-        mf: mfRev(q, cur),
-        other: otherRev(q, cur),
-        total,
-        opex,
-        opexEst: !isCams && opex != null,
-        ebitda: isCams ? q.CAMS.ebitda : opex == null ? null : total - opex,
-        ...(isCams && CAMS_BELOW[q.end]
-          ? CAMS_BELOW[q.end]
-          : { oi: null, int: null, dep: null, pbt: null, pat: null, eps: null }),
-      };
-    };
-    const curQs = QUARTERS.filter((q) => fyOf(q.end) === curFy).map(reported);
-    const prevFy = `FY${String(Number(curFy.slice(2)) - 1).padStart(2, "0")}`;
-    const prevQs = QUARTERS.filter((q) => fyOf(q.end) === prevFy).map(reported);
-    const sumFy = (cols: Col[], label: string, est: boolean): Col | null => {
-      if (cols.length !== 4) return null;
-      const s = (f: (c: Col) => number | null) => (cols.some((c) => f(c) == null) ? null : cols.reduce((a, c) => a + (f(c) as number), 0));
-      const aums = cols.map((c) => c.aum);
-      return {
-        key: label,
-        label,
-        sub: est ? "2 actual + 2 est." : "actual",
-        est,
-        aum: aums.every((a) => a != null) ? mean(aums as number[]) : null,
-        share: mean(cols.map((c) => c.share)),
-        mf: s((c) => c.mf)!,
-        other: s((c) => c.other)!,
-        total: s((c) => c.total)!,
-        opex: s((c) => c.opex),
-        opexEst: cols.some((c) => c.opexEst),
-        ebitda: s((c) => c.ebitda),
-        oi: s((c) => c.oi),
-        int: s((c) => c.int),
-        dep: s((c) => c.dep),
-        pbt: s((c) => c.pbt),
-        pat: s((c) => c.pat),
-        eps: s((c) => c.eps),
-      };
-    };
-    const fyPrev = sumFy(prevQs, prevFy, false);
-    const fyCur = sumFy([...curQs, ...proj.map((p) => p.col)], `${curFy}E`, true);
-    return { proj, curQs, fyPrev, fyCur, lastQ, lastYield, share, opexQ, lastRow, shares };
-  }, [all, cur, fc, marketShare]);
+  const model = useMemo(() => quarterModel(all, cur, fc, marketShare), [all, cur, fc, marketShare]);
 
   const { proj, curQs, fyPrev, fyCur, lastQ, lastYield } = model;
   const cols: Col[] = [...(fyPrev ? [fyPrev] : []), ...curQs, ...proj.map((p) => p.col), ...(fyCur ? [fyCur] : [])];
@@ -370,6 +222,7 @@ export default function QuarterPredictor({
           basis={basis}
           basisUnit={basisUnit}
           aumRows={aumRows}
+          niftyNow={niftyNow}
           fy26={fyPrev}
           fy27={fyCur}
           q4Aum={proj[1].col.aum}

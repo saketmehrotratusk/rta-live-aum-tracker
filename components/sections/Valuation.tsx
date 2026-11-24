@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState, type SetStateAction } from "react";
 import type { Dataset, Joined } from "@/lib/data";
 import { computeFit } from "@/lib/fit";
-import { sameValuation, TARGET_YEARS, type SavedValuation, type TargetYear, type Trio, type ValInputs, type ValMethods, type ValuationConfig, type ValWeights } from "@/lib/valuation";
+import { blankBroker, MAX_BROKERS, sameValuation, TARGET_YEARS, type Broker, type SavedValuation, type TargetYear, type Trio, type ValInputs, type ValMethods, type ValuationConfig, type ValWeights } from "@/lib/valuation";
 import { fmtShort, inr, mean, rangeStart, sd, type Range } from "@/lib/stats";
 import { BAND_COLORS, BandChart } from "../charts";
 import { Band, Chg, RangeButtons, Seg } from "../ui";
@@ -44,6 +44,7 @@ export default function Valuation({
   setCfg,
   saved,
   onSaved,
+  projected,
 }: {
   ds: Dataset;
   all: Joined[];
@@ -52,6 +53,7 @@ export default function Valuation({
   setCfg: (f: (c: ValuationConfig) => ValuationConfig) => void;
   saved: SavedValuation;
   onSaved: (v: SavedValuation) => void;
+  projected: Record<number, { pat: number | null; rev: number | null }>;
 }) {
   const last = ds.prices[ds.prices.length - 1];
   const cmp = last.c;
@@ -101,9 +103,12 @@ export default function Valuation({
   const patK = (year === 28 ? "pat" : `pat${year}`) as TrioKey;
   const revK = (year === 28 ? "rev" : `rev${year}`) as TrioKey;
   const yrsTo27 = year - 27;
-  // Placeholder estimate = TTM grown 15% a year (2 years to FY28, 3 to FY29, 4 to FY30), until real estimates are typed in.
-  const patDef = ttmPat ? Math.round(ttmPat * 1.15 ** (year - 26)) : null;
-  const revDef = ttmRev ? Math.round(ttmRev * 1.15 ** (year - 26)) : null;
+  // Base default = the Annual Predictor's PAT / revenue for the year (Quarter Predictor tab, saved assumptions);
+  // if it has none (KFintech for now), TTM grown 15% a year. Typed values override.
+  const proj = projected[year];
+  const fromModel = { pat: proj?.pat != null, rev: proj?.rev != null };
+  const patDef = proj?.pat != null ? Math.round(proj.pat) : ttmPat ? Math.round(ttmPat * 1.15 ** (year - 26)) : null;
+  const revDef = proj?.rev != null ? Math.round(proj.rev) : ttmRev ? Math.round(ttmRev * 1.15 ** (year - 26)) : null;
   // Bear / Bull follow Base unless typed
   const patIn = inp[patK], revIn = inp[revK];
   const patBase = patIn[1] ?? patDef;
@@ -165,6 +170,31 @@ export default function Valuation({
     }
     return wt ? sum / wt : null;
   });
+
+  // Sell-side triangulation: each broker's FY28–FY30 revenue / PAT vs the dashboard's numbers.
+  const brokers = cfg.brokers;
+  const setBrokers = (f: (b: Broker[]) => Broker[]) => setCfg((c) => ({ ...c, brokers: f(c.brokers) }));
+  const setBroker = (i: number, f: (b: Broker) => Broker) => setBrokers((bs) => bs.map((b, j) => (j === i ? f(b) : b)));
+  const baseFor = (y: TargetYear, kind: "pat" | "rev") => {
+    const typed = inp[(y === 28 ? kind : `${kind}${y}`) as TrioKey][1];
+    if (typed != null) return typed;
+    const pv = projected[y]?.[kind];
+    if (pv != null) return pv;
+    const ttm = kind === "pat" ? ttmPat : ttmRev;
+    return ttm ? ttm * 1.15 ** (y - 26) : null;
+  };
+  const avgOf = (vals: (number | null)[]) => {
+    const v = vals.filter((x): x is number => x != null);
+    return v.length ? mean(v) : null;
+  };
+  const brokerAvg = {
+    rev: TARGET_YEARS.map((_, i) => avgOf(brokers.map((b) => b.rev[i]))),
+    pat: TARGET_YEARS.map((_, i) => avgOf(brokers.map((b) => b.pat[i]))),
+    tp: avgOf(brokers.map((b) => b.tp)),
+  };
+  const modelVals = { rev: TARGET_YEARS.map((y) => projected[y]?.rev ?? null), pat: TARGET_YEARS.map((y) => projected[y]?.pat ?? null) };
+  const baseVals = { rev: TARGET_YEARS.map((y) => baseFor(y, "rev")), pat: TARGET_YEARS.map((y) => baseFor(y, "pat")) };
+  const vsAvg = (v: number | null, a: number | null) => (v == null || a == null || a === 0 ? null : v / a - 1);
 
   const setTrio = (k: TrioKey, i: number, v: string) =>
     setInp((p) => {
@@ -405,9 +435,146 @@ export default function Valuation({
         <p className="aa-note" style={{ padding: "0px 12px 12px" }}>
           Every white cell is editable: PAT, revenue and shares, the PE and Mcap / Sales multiples, and the discount rates (plus the weights and settings in
           the Target Price table below). Edits apply to your screen straight away; <b>Save</b> stores them for everyone. Blank Bear / Bull PAT and revenue
-          follow Base. Each target year (FY28 / FY29 / FY30) keeps its own PAT and revenue; Base defaults to TTM × 1.15² / 1.15³ / 1.15⁴ (TTM PAT ₹{inr(ttmPat)} Cr, TTM revenue ₹{inr(ttmRev)} Cr from the Ace Equity
-          multiples) until typed. Grey PE and Mcap / Sales multiples are the chart&apos;s 3Y −1 SD / Mean / +1 SD; type to override, clear to go back to the
+          follow Base. Each target year (FY28 / FY29 / FY30) keeps its own PAT and revenue. Base{" "}
+          {fromModel.pat && fromModel.rev ? (
+            <>
+              PAT and revenue default to the <b>Annual Predictor</b> (Quarter Predictor tab, saved assumptions): {fy}E PAT ₹{inr(proj?.pat)} Cr, revenue ₹
+              {inr(proj?.rev)} Cr
+            </>
+          ) : (
+            <>
+              PAT and revenue default to TTM × 1.15² / 1.15³ / 1.15⁴ (TTM PAT ₹{inr(ttmPat)} Cr, TTM revenue ₹{inr(ttmRev)} Cr from the Ace Equity multiples)
+              {fromModel.rev && <>; revenue from the Annual Predictor (₹{inr(proj?.rev)} Cr)</>}
+            </>
+          )}{" "}
+          until typed; clear a typed Base to go back to it. Grey PE and Mcap / Sales multiples are the chart&apos;s 3Y −1 SD / Mean / +1 SD; type to override, clear to go back to the
           band. Upsides use the last close.
+        </p>
+      </section>
+
+      <section className="pl-panel vm" aria-label="Sell-side triangulation" style={{ marginBottom: 16 }}>
+        <Band title="Sell-side triangulation" unit="₹ Cr · FY28E / FY29E / FY30E · target price ₹ per share">
+          <span className="vm-savebar">
+            <span className="vm-savenote">{dirty ? "Unsaved changes · Save at the top" : "Saved with the Valuation inputs"}</span>
+          </span>
+        </Band>
+        <div className="ms-wrap" style={{ paddingTop: 10 }}>
+          <table className="ms-t ss-t">
+            <thead>
+              <tr>
+                <th scope="col">Broker</th>
+                {TARGET_YEARS.map((y) => (
+                  <th key={`r${y}`} scope="col">
+                    Revenue FY{y}E
+                  </th>
+                ))}
+                {TARGET_YEARS.map((y) => (
+                  <th key={`p${y}`} scope="col">
+                    PAT FY{y}E
+                  </th>
+                ))}
+                <th scope="col">Target price</th>
+                <th scope="col">
+                  <span className="sr-only">Remove</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {brokers.map((b, i) => (
+                <tr key={i}>
+                  <th scope="row">
+                    <input className="vm-in ss-name" aria-label={`Broker ${i + 1} name`} value={b.name} maxLength={40} onChange={(e) => setBroker(i, (x) => ({ ...x, name: e.target.value }))} />
+                  </th>
+                  {(["rev", "pat"] as const).map((kind) =>
+                    TARGET_YEARS.map((y, j) => (
+                      <td key={`${kind}${y}`} className="vs-in">
+                        <input
+                          className="vm-in"
+                          inputMode="decimal"
+                          aria-label={`${b.name || `Broker ${i + 1}`} ${kind === "rev" ? "revenue" : "PAT"} FY${y}`}
+                          placeholder="—"
+                          value={b[kind][j] ?? ""}
+                          onChange={(e) =>
+                            setBroker(i, (x) => {
+                              const t = [...x[kind]] as Broker["rev"];
+                              t[j] = num(e.target.value);
+                              return { ...x, [kind]: t };
+                            })
+                          }
+                        />
+                      </td>
+                    )),
+                  )}
+                  <td className="vs-in">
+                    <input
+                      className="vm-in"
+                      inputMode="decimal"
+                      aria-label={`${b.name || `Broker ${i + 1}`} target price`}
+                      placeholder="—"
+                      value={b.tp ?? ""}
+                      onChange={(e) => setBroker(i, (x) => ({ ...x, tp: num(e.target.value) }))}
+                    />
+                  </td>
+                  <td>
+                    <button type="button" className="ss-del" aria-label={`Remove ${b.name || `broker ${i + 1}`}`} onClick={() => setBrokers((bs) => bs.filter((_, j) => j !== i))}>
+                      ×
+                    </button>
+                  </td>
+                </tr>
+              ))}
+              <tr className="ms-strong ss-sum">
+                <th scope="row">Broker average</th>
+                {[...brokerAvg.rev, ...brokerAvg.pat].map((v, i) => (
+                  <td key={i}>{inr(v)}</td>
+                ))}
+                <td>{brokerAvg.tp == null ? "—" : <>₹{inr(brokerAvg.tp)} <Chg v={brokerAvg.tp / cmp - 1} /></>}</td>
+                <td />
+              </tr>
+              <tr className="ss-sum">
+                <th scope="row">Dashboard model (Annual Predictor)</th>
+                {[...modelVals.rev, ...modelVals.pat].map((v, i) => (
+                  <td key={i}>{inr(v)}</td>
+                ))}
+                <td>{weighted[1] == null ? "—" : <>₹{inr(weighted[1])} <small>(Base FY27)</small></>}</td>
+                <td />
+              </tr>
+              <tr className="ss-sum">
+                <th scope="row">vs broker average</th>
+                {[...modelVals.rev.map((v, i) => vsAvg(v, brokerAvg.rev[i])), ...modelVals.pat.map((v, i) => vsAvg(v, brokerAvg.pat[i]))].map((v, i) => (
+                  <td key={i}>{v == null ? "—" : <Chg v={v} />}</td>
+                ))}
+                <td>{weighted[1] == null || brokerAvg.tp == null ? "—" : <Chg v={weighted[1] / brokerAvg.tp - 1} />}</td>
+                <td />
+              </tr>
+              <tr className="ss-sum">
+                <th scope="row">Valuation Base (as used above)</th>
+                {[...baseVals.rev, ...baseVals.pat].map((v, i) => (
+                  <td key={i}>{inr(v)}</td>
+                ))}
+                <td />
+                <td />
+              </tr>
+              <tr className="ss-sum">
+                <th scope="row">Base vs broker average</th>
+                {[...baseVals.rev.map((v, i) => vsAvg(v, brokerAvg.rev[i])), ...baseVals.pat.map((v, i) => vsAvg(v, brokerAvg.pat[i]))].map((v, i) => (
+                  <td key={i}>{v == null ? "—" : <Chg v={v} />}</td>
+                ))}
+                <td />
+                <td />
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div className="aa-controls" style={{ paddingTop: 8 }}>
+          <button type="button" className="aa-btn" disabled={brokers.length >= MAX_BROKERS} onClick={() => setBrokers((bs) => [...bs, blankBroker(`Broker ${bs.length + 1}`)])}>
+            + Add broker
+          </button>
+        </div>
+        <p className="aa-note" style={{ padding: "0 12px 12px" }}>
+          Type each broker&apos;s revenue and PAT (₹ Cr) and target price; rename or remove rows as needed. Averages skip blank cells. The dashboard model is the
+          Annual Predictor (Quarter Predictor tab, saved assumptions); the Valuation Base is what the tables above use (typed Base, else the model). Brokers are
+          saved with the Valuation inputs (Save at the top) for everyone. Broker target prices are usually 12-month; the dashboard&apos;s is the Base weighted FY27
+          price from the Target Price table.
         </p>
       </section>
 
