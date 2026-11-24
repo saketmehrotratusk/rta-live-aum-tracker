@@ -1,6 +1,6 @@
 "use client";
 import type { AmcAumRow } from "@/lib/load";
-import { AMC_RTA, RTA_EQUITY_SHARE } from "@/lib/amcRta";
+import { AMC_RTA, RTA_EQUITY_SHARE, RTA_TOTAL_AAUM } from "@/lib/amcRta";
 import { RTAS, type RtaKey } from "@/lib/quarterly";
 import { fmtShort, inr } from "@/lib/stats";
 import { Band, Chg } from "../ui";
@@ -11,7 +11,17 @@ const monthTxt = (ym: string) => {
   return `${["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][m - 1]}-${String(y).slice(2)}`;
 };
 
-export default function AmcMapping({ amc, company }: { amc: { d: string | null; rows: AmcAumRow[] }; company: string }) {
+export default function AmcMapping({
+  amc,
+  company,
+  totalAumNow,
+  camsShare,
+}: {
+  amc: { d: string | null; rows: AmcAumRow[] };
+  company: string;
+  totalAumNow: number; // dashboard's latest modelled industry Total AUM (excl. liquid & overnight)
+  camsShare: number; // % (AUM Predictor market share)
+}) {
   const cur: RtaKey = company === "KFINTECH" ? "KFINTECH" : "CAMS";
   if (!amc.d || !amc.rows.length) {
     return <p className="aa-note">No AMC AUM snapshot yet: it is read from the AMC Live AUM Tracker after the 17:00 IST daily job.</p>;
@@ -33,6 +43,17 @@ export default function AmcMapping({ amc, company }: { amc: { d: string | null; 
   const mineLive = mine.reduce((a, r) => a + r.liveAumCr, 0);
   const name = RTAS.find((r) => r.key === cur)!.name;
   const unmapped = rows.filter((r) => !r.map?.rta);
+
+  // Equity as a share of the total AUM each RTA services, three ways (for checking).
+  const eqMix = RTAS.map((c) => {
+    const rs = rows.filter((r) => r.map?.rta === c.key);
+    const rep = rs.reduce((a, r) => a + r.reportedAumCr, 0);
+    const live = rs.reduce((a, r) => a + r.liveAumCr, 0);
+    const total = RTA_TOTAL_AAUM.value[c.key];
+    const sh = (c.key === "CAMS" ? camsShare : 100 - camsShare) / 100;
+    const dash = totalAumNow * sh;
+    return { ...c, rep, live, total, dash, sh, a: rep / total, b: live / dash, w: RTA_TOTAL_AAUM.workbookEquityShare[c.key] };
+  });
 
   return (
     <div className="aa-stack">
@@ -83,6 +104,47 @@ export default function AmcMapping({ amc, company }: { amc: { d: string | null; 
           live = repriced to the latest close, 90-day avg = average live AUM. Each AMC is mapped to the RTA that services its schemes (sources in the table
           below). Reported equity share: {RTA_EQUITY_SHARE.source}.
           {unmapped.length > 0 && ` Not mapped yet: ${unmapped.map((r) => r.name).join(", ")}.`}
+        </p>
+      </section>
+
+      <section className="pl-panel" aria-label="Equity share of AUM serviced">
+        <Band title="Equity as % of total AUM serviced" unit="₹ Cr · three cuts, for checking" />
+        <div className="ms-wrap" style={{ paddingTop: 10 }}>
+          <table className="ms-t">
+            <thead>
+              <tr>
+                <th scope="col">RTA</th>
+                <th scope="col">Equity AUM, reported ({monthTxt(period)})</th>
+                <th scope="col">Total AAUM serviced ({RTA_TOTAL_AAUM.period})</th>
+                <th scope="col">Equity % (1)</th>
+                <th scope="col">Equity AUM, live</th>
+                <th scope="col">Dashboard total × share</th>
+                <th scope="col">Equity % (2)</th>
+                <th scope="col">Workbook equity % (3)</th>
+              </tr>
+            </thead>
+            <tbody>
+              {eqMix.map((m) => (
+                <tr key={m.key} className={m.key === cur ? "is-cur" : ""}>
+                  <th scope="row">{m.name}</th>
+                  <td>{inr(m.rep)}</td>
+                  <td>{inr(m.total)}</td>
+                  <td className="ms-yield">{pct(m.a)}</td>
+                  <td>{inr(m.live)}</td>
+                  <td>{inr(m.dash)}</td>
+                  <td className="ms-yield">{pct(m.b)}</td>
+                  <td className="ms-yield">{pct(m.w)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <p className="aa-note" style={{ padding: "8px 12px 12px" }}>
+          (1) Equity AUM of the RTA&apos;s AMC clients (AMC tracker, month-end {monthTxt(period)}) ÷ total MF AAUM it services, all categories incl. liquid
+          and ETFs ({RTA_TOTAL_AAUM.source}). (2) Live equity AUM ÷ this dashboard&apos;s latest industry Total AUM (₹{inr(totalAumNow)} Cr, excludes
+          liquid and overnight) × market share ({camsShare}% / {100 - camsShare}%). (3) The workbook&apos;s modelled equity share of RTA AUM, where equity
+          includes hybrid and solution-oriented funds (excludes ETFs). The AMC tracker counts equity holdings (equity schemes and the equity part of hybrids,
+          incl. ETFs and index funds), so the three definitions differ; the periods also differ by a month.
         </p>
       </section>
 

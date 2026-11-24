@@ -71,3 +71,15 @@ export const RTA_EQUITY_SHARE = {
   value: { CAMS: 0.672, KFINTECH: 0.328 } as Record<RtaKey, number>,
   source: "Sep-26 equity share from the KFin take-rate sheet of the CAMS / KFintech workbook (KFintech 32.8%, CAMS = 100% − KFintech)",
 };
+
+/**
+ * Total MF AUM serviced by each RTA (all categories incl. liquid and ETFs), quarter average, ₹ Cr,
+ * and the workbook's equity (incl. hybrid & solution) share of it. From the CAMS / KFintech workbook,
+ * take-rate sheets: CAMS reported AAUM (MOSL), KFintech AAUM (factsheet), Sep-26 quarter.
+ */
+export const RTA_TOTAL_AAUM = {
+  period: "Sep-26 qtr",
+  value: { CAMS: 5840000, KFINTECH: 2884080 } as Record<RtaKey, number>,
+  workbookEquityShare: { CAMS: 0.5987, KFINTECH: 0.5954 } as Record<RtaKey, number>,
+  source: "CAMS / KFintech workbook, take-rate sheets (CAMS reported AAUM per MOSL; KFintech AAUM per factsheet), Sep-26 quarter",
+};
