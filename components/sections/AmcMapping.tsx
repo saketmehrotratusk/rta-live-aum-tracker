@@ -1,6 +1,6 @@
 "use client";
-import type { AmcAumRow } from "@/lib/load";
-import { AMC_RTA, RTA_EQUITY_SHARE, RTA_TOTAL_AAUM } from "@/lib/amcRta";
+import type { AmcAaum, AmcAumRow } from "@/lib/load";
+import { AMC_RTA, amcKey, RTA_EQUITY_SHARE, RTA_TOTAL_AAUM } from "@/lib/amcRta";
 import { RTAS, type RtaKey } from "@/lib/quarterly";
 import { fmtShort, inr } from "@/lib/stats";
 import { Band, Chg } from "../ui";
@@ -8,16 +8,24 @@ import { Band, Chg } from "../ui";
 const pct = (v: number | null | undefined, dp = 1) => (v == null || !isFinite(v) ? "—" : `${(v * 100).toFixed(dp)}%`);
 const monthTxt = (ym: string) => {
   const [y, m] = ym.split("-").map(Number);
-  return `${["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][m - 1]}-${String(y).slice(2)}`;
+  return `${MON[m - 1]}-${String(y).slice(2)}`;
+};
+const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/** "July - September 2026" -> "Jul–Sep-26" */
+const qtrTxt = (p: string | null) => {
+  const m = p?.match(/^([A-Za-z]{3})[a-z]*\s*-\s*([A-Za-z]{3})[a-z]*\s+(\d{4})/);
+  return m ? `${m[1]}–${m[2]}-${m[3].slice(2)}` : p ?? "";
 };
 
 export default function AmcMapping({
   amc,
+  aaum,
   company,
   totalAumNow,
   camsShare,
 }: {
   amc: { d: string | null; rows: AmcAumRow[] };
+  aaum: AmcAaum;
   company: string;
   totalAumNow: number; // dashboard's latest modelled industry Total AUM (excl. liquid & overnight)
   camsShare: number; // % (AUM Predictor market share)
@@ -26,7 +34,14 @@ export default function AmcMapping({
   if (!amc.d || !amc.rows.length) {
     return <p className="aa-note">No AMC AUM snapshot yet: it is read from the AMC Live AUM Tracker after the 17:00 IST daily job.</p>;
   }
-  const rows = amc.rows.map((r) => ({ ...r, map: AMC_RTA[r.slug] ?? null }));
+  const rows = amc.rows.map((r) => {
+    const tot = aaum.byKey[amcKey(r.name)] ?? null;
+    return { ...r, map: AMC_RTA[r.slug] ?? null, aaum: tot, eqPct: tot ? r.reportedAumCr / tot : null };
+  });
+  const q = qtrTxt(aaum.period);
+  const trackerKeys = new Set(rows.map((r) => amcKey(r.name)));
+  const notOnTracker = Object.entries(aaum.names).filter(([k]) => !trackerKeys.has(k));
+  const notOnTrackerAaum = notOnTracker.reduce((a, [k]) => a + (aaum.byKey[k] ?? 0), 0);
   const total = { rep: rows.reduce((a, r) => a + r.reportedAumCr, 0), live: rows.reduce((a, r) => a + r.liveAumCr, 0) };
   const period = rows[0].reportPeriod;
   const groups: { key: RtaKey | "UNMAPPED"; name: string }[] = [...RTAS, { key: "UNMAPPED", name: "Not mapped" }];
@@ -41,6 +56,7 @@ export default function AmcMapping({
     .filter((g) => g.n > 0);
   const mine = rows.filter((r) => r.map?.rta === cur).sort((a, b) => b.liveAumCr - a.liveAumCr);
   const mineLive = mine.reduce((a, r) => a + r.liveAumCr, 0);
+  const mineAaum = mine.reduce((a, r) => a + (r.aaum ?? 0), 0);
   const name = RTAS.find((r) => r.key === cur)!.name;
   const unmapped = rows.filter((r) => !r.map?.rta);
 
@@ -52,7 +68,10 @@ export default function AmcMapping({
     const total = RTA_TOTAL_AAUM.value[c.key];
     const sh = (c.key === "CAMS" ? camsShare : 100 - camsShare) / 100;
     const dash = totalAumNow * sh;
-    return { ...c, rep, live, total, dash, sh, a: rep / total, b: live / dash, w: RTA_TOTAL_AAUM.workbookEquityShare[c.key] };
+    const withA = rs.filter((r) => r.aaum);
+    const amfi = withA.reduce((a, r) => a + (r.aaum ?? 0), 0);
+    const repA = withA.reduce((a, r) => a + r.reportedAumCr, 0);
+    return { ...c, rep, live, total, dash, sh, a: rep / total, b: live / dash, w: RTA_TOTAL_AAUM.workbookEquityShare[c.key], amfi, d: amfi ? repA / amfi : null };
   });
 
   return (
@@ -121,6 +140,8 @@ export default function AmcMapping({
                 <th scope="col">Dashboard total × share</th>
                 <th scope="col">Equity % (2)</th>
                 <th scope="col">Workbook equity % (3)</th>
+                <th scope="col">AMFI AAUM of its AMCs ({q})</th>
+                <th scope="col">Equity % (4)</th>
               </tr>
             </thead>
             <tbody>
@@ -134,6 +155,8 @@ export default function AmcMapping({
                   <td>{inr(m.dash)}</td>
                   <td className="ms-yield">{pct(m.b)}</td>
                   <td className="ms-yield">{pct(m.w)}</td>
+                  <td>{inr(m.amfi)}</td>
+                  <td className="ms-yield">{pct(m.d)}</td>
                 </tr>
               ))}
             </tbody>
@@ -144,7 +167,10 @@ export default function AmcMapping({
           and ETFs ({RTA_TOTAL_AAUM.source}). (2) Live equity AUM ÷ this dashboard&apos;s latest industry Total AUM (₹{inr(totalAumNow)} Cr, excludes
           liquid and overnight) × market share ({camsShare}% / {100 - camsShare}%). (3) The workbook&apos;s modelled equity share of RTA AUM, where equity
           includes hybrid and solution-oriented funds (excludes ETFs). The AMC tracker counts equity holdings (equity schemes and the equity part of hybrids,
-          incl. ETFs and index funds), so the three definitions differ; the periods also differ by a month.
+          incl. ETFs and index funds), so the definitions differ; the periods also differ by a month. (4) Like-for-like per AMC: the summed
+          equity AUM of the RTA&apos;s AMC clients ÷ the same AMCs&apos; total AAUM from AMFI&apos;s fund-wise Average AUM ({aaum.period ?? "not loaded"}, all
+          categories, excl. domestic fund-of-funds). AMFI also lists {notOnTracker.length} fund houses the AMC tracker doesn&apos;t cover (₹{inr(notOnTrackerAaum)} Cr
+          {notOnTracker.length > 0 && `: ${notOnTracker.map(([, n]) => n).join(", ")}`}).
         </p>
       </section>
 
@@ -160,6 +186,8 @@ export default function AmcMapping({
                 <th scope="col">Live</th>
                 <th scope="col">Live vs reported</th>
                 <th scope="col">90-day avg</th>
+                <th scope="col">Total AAUM, AMFI ({q})</th>
+                <th scope="col">Equity % of total AUM</th>
                 <th scope="col">Share of {name}</th>
                 <th scope="col">Share of industry</th>
                 <th scope="col">Mapping source</th>
@@ -176,6 +204,8 @@ export default function AmcMapping({
                     <Chg v={r.liveAumCr / r.reportedAumCr - 1} />
                   </td>
                   <td>{inr(r.avg90AumCr)}</td>
+                  <td>{inr(r.aaum)}</td>
+                  <td className="ms-yield">{pct(r.eqPct)}</td>
                   <td className="ms-yield">{pct(r.liveAumCr / mineLive)}</td>
                   <td>{pct(r.liveAumCr / total.live)}</td>
                   <td className="amc-src">
@@ -200,6 +230,8 @@ export default function AmcMapping({
                   <Chg v={mineLive / mine.reduce((a, r) => a + r.reportedAumCr, 0) - 1} />
                 </td>
                 <td>{inr(mine.reduce((a, r) => a + (r.avg90AumCr ?? r.liveAumCr), 0))}</td>
+                <td>{inr(mineAaum)}</td>
+                <td className="ms-yield">{pct(mineAaum ? mine.filter((r) => r.aaum).reduce((a, r) => a + r.reportedAumCr, 0) / mineAaum : null)}</td>
                 <td>100%</td>
                 <td>{pct(mineLive / total.live)}</td>
                 <td />
@@ -208,7 +240,8 @@ export default function AmcMapping({
           </table>
         </div>
         <p className="aa-note" style={{ padding: "8px 12px 12px" }}>
-          Switch between CAMS and KFintech with the RTA tabs above. Listed = the AMC&apos;s NSE ticker. Mappings are from each AMC&apos;s AMFI member page (checked 24-Nov-2026); update lib/amcRta.ts if an AMC moves RTA.
+          Switch between CAMS and KFintech with the RTA tabs above. Listed = the AMC&apos;s NSE ticker. Equity % of total AUM = reported equity AUM ({monthTxt(period)}) ÷ the AMC&apos;s total AAUM across
+          all categories ({aaum.period ?? "not loaded"}, AMFI fund-wise Average AUM, refreshed by the daily job when AMFI posts a new quarter); the periods differ by a month. Mappings are from each AMC&apos;s AMFI member page (checked 24-Nov-2026); update lib/amcRta.ts if an AMC moves RTA.
         </p>
       </section>
     </div>

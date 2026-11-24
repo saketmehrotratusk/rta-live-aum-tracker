@@ -12,7 +12,7 @@ import AumSummary from "./sections/AumSummary";
 import Predictor from "./sections/Predictor";
 import QuarterPredictor from "./sections/QuarterPredictor";
 import AmcMapping from "./sections/AmcMapping";
-import type { AmcAumRow } from "@/lib/load";
+import type { AmcAaum, AmcAumRow } from "@/lib/load";
 import Ratio from "./sections/Ratio";
 import Regression from "./sections/Regression";
 import Valuation from "./sections/Valuation";
@@ -96,6 +96,7 @@ export default function RtaAnalytics({
   marketShare,
   forecast,
   amc,
+  aaum,
 }: {
   datasets: Dataset[];
   defaultView: SavedView;
@@ -103,6 +104,7 @@ export default function RtaAnalytics({
   marketShare: SavedMarketShare;
   forecast: SavedForecast;
   amc: { d: string | null; rows: AmcAumRow[] };
+  aaum: AmcAaum;
 }) {
   const live = useLive();
   const [company, setCompany] = useState<CompanyKey>(defaultView.company);
@@ -304,7 +306,7 @@ export default function RtaAnalytics({
             {section === "quarters" && (
               <QuarterPredictor all={all} aumRows={ds.aum} niftyNow={niftyNow} basis={basis} basisUnit={BASIS_UNIT[basis]} company={company} marketShare={msSaved} forecast={fcSaved} onSaved={setFcSaved} />
             )}
-            {section === "amcs" && <AmcMapping amc={amc} company={company} totalAumNow={ds.aum[ds.aum.length - 1].tot} camsShare={msSaved.camsShare} />}
+            {section === "amcs" && <AmcMapping amc={amc} aaum={aaum} company={company} totalAumNow={ds.aum[ds.aum.length - 1].tot} camsShare={msSaved.camsShare} />}
             {section === "valuation" && (
               <Valuation
                 ds={ds}

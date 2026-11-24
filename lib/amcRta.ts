@@ -83,3 +83,10 @@ export const RTA_TOTAL_AAUM = {
   workbookEquityShare: { CAMS: 0.5987, KFINTECH: 0.5954 } as Record<RtaKey, number>,
   source: "CAMS / KFintech workbook, take-rate sheets (CAMS reported AAUM per MOSL; KFintech AAUM per factsheet), Sep-26 quarter",
 };
+
+/** Normalised fund-house name, to match AMFI names ("quant Mutual Fund") to the AMC tracker's. */
+export const amcKey = (name: string) =>
+  name
+    .toLowerCase()
+    .replace(/mutual ?fund|\bmf\b/g, "")
+    .replace(/[^a-z0-9]/g, "");

@@ -212,3 +212,28 @@ export async function loadAmcAum(): Promise<{ d: string | null; rows: AmcAumRow[
     })),
   };
 }
+
+export interface AmcAaum {
+  period: string | null; // AMFI quarter, e.g. "July - September 2026"
+  byKey: Record<string, number>; // amcKey(name) -> AAUM ₹ Cr (all categories, excl. domestic FoF)
+  industry: number; // sum over all fund houses
+  names: Record<string, string>; // amcKey -> AMFI fund-house name
+}
+/** Latest quarter of AMC-wise total AAUM (AMFI). */
+export async function loadAmcAaum(): Promise<AmcAaum> {
+  const empty: AmcAaum = { period: null, byKey: {}, industry: 0, names: {} };
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+  if (!url || !key) return empty;
+  const sb = createClient(url, key, { auth: { persistSession: false } });
+  const { data: last } = await sb.from("amc_total_aaum").select("period").order("period_end", { ascending: false }).limit(1).maybeSingle();
+  if (!last) return empty;
+  const { data } = await sb.from("amc_total_aaum").select("name_key,name,aaum_cr").eq("period", last.period);
+  const byKey: Record<string, number> = {};
+  const names: Record<string, string> = {};
+  for (const r of data ?? []) {
+    byKey[String(r.name_key)] = Number(r.aaum_cr);
+    names[String(r.name_key)] = String(r.name);
+  }
+  return { period: String(last.period), byKey, industry: Object.values(byKey).reduce((a, b) => a + b, 0), names };
+}
