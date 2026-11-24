@@ -2,12 +2,13 @@
 import { useEffect, useMemo, useState, type SetStateAction } from "react";
 import type { Dataset, Joined } from "@/lib/data";
 import { computeFit } from "@/lib/fit";
-import { sameValuation, type SavedValuation, type Trio, type ValInputs, type ValMethods, type ValuationConfig, type ValWeights } from "@/lib/valuation";
+import { sameValuation, TARGET_YEARS, type SavedValuation, type TargetYear, type Trio, type ValInputs, type ValMethods, type ValuationConfig, type ValWeights } from "@/lib/valuation";
 import { fmtShort, inr, mean, rangeStart, sd, type Range } from "@/lib/stats";
 import { BAND_COLORS, BandChart } from "../charts";
 import { Band, Chg, RangeButtons, Seg } from "../ui";
 
 type Inputs = ValInputs;
+type TrioKey = "pe" | "ps" | "pat" | "rev" | "pat29" | "rev29" | "pat30" | "rev30";
 type Weights = ValWeights;
 type MethodSettings = ValMethods;
 
@@ -94,21 +95,30 @@ export default function Valuation({
   const pe3 = useMemo(() => bandStats(ds, "pe", "3Y"), [ds]);
   const ps3 = useMemo(() => bandStats(ds, "ps", "3Y"), [ds]);
 
-  // Placeholder FY28E = TTM grown 15% a year for two years, until real estimates are typed in.
-  const patDef = ttmPat ? Math.round(ttmPat * 1.15 ** 2) : null;
-  const revDef = ttmRev ? Math.round(ttmRev * 1.15 ** 2) : null;
+  // Target year: FY28 (default), FY29 or FY30. Each year keeps its own PAT / revenue estimates.
+  const year = inp.year;
+  const fy = `FY${year}`;
+  const patK = (year === 28 ? "pat" : `pat${year}`) as TrioKey;
+  const revK = (year === 28 ? "rev" : `rev${year}`) as TrioKey;
+  const yrsTo27 = year - 27;
+  // Placeholder estimate = TTM grown 15% a year (2 years to FY28, 3 to FY29, 4 to FY30), until real estimates are typed in.
+  const patDef = ttmPat ? Math.round(ttmPat * 1.15 ** (year - 26)) : null;
+  const revDef = ttmRev ? Math.round(ttmRev * 1.15 ** (year - 26)) : null;
   // Bear / Bull follow Base unless typed
-  const patBase = inp.pat[1] ?? patDef;
-  const revBase = inp.rev[1] ?? revDef;
-  const patArr = [inp.pat[0] ?? patBase, patBase, inp.pat[2] ?? patBase];
-  const revArr = [inp.rev[0] ?? revBase, revBase, inp.rev[2] ?? revBase];
+  const patIn = inp[patK], revIn = inp[revK];
+  const patBase = patIn[1] ?? patDef;
+  const revBase = revIn[1] ?? revDef;
+  const patArr = [patIn[0] ?? patBase, patBase, patIn[2] ?? patBase];
+  const revArr = [revIn[0] ?? revBase, revBase, revIn[2] ?? revBase];
   const shares = inp.shares ?? Number(ttmShares.toFixed(2));
   const peBandDef: [number, number, number] = [pe3.m - pe3.s, pe3.m, pe3.m + pe3.s];
   const psBandDef: [number, number, number] = [ps3.m - ps3.s, ps3.m, ps3.m + ps3.s];
   const peX = inp.pe.map((v, i) => v ?? peBandDef[i]);
   const psX = inp.ps.map((v, i) => v ?? psBandDef[i]);
-  const disc = (fy28: number) => {
-    const t27 = fy28 / (1 + inp.d27 / 100);
+  // Target year -> FY27: FY28 uses the one-year FY27 discount; FY29 / FY30 compound the yearly rate over 2 / 3 years.
+  const to27 = year === 28 ? 1 + inp.d27 / 100 : (1 + inp.dYr / 100) ** yrsTo27;
+  const disc = (target: number) => {
+    const t27 = target / to27;
     return { t27, now: t27 / (1 + inp.d26 / 100) };
   };
 
@@ -129,6 +139,7 @@ export default function Valuation({
   const peNow = peT.map((v) => (v == null ? null : disc(v).now));
   const psNow = psT.map((v) => (v == null ? null : disc(v).now));
 
+  const discTxt = year === 28 ? `${inp.d27}% FY27 rate` : `${inp.dYr}% a year × ${yrsTo27} years`;
   const methods: { key: keyof Weights; name: string; note: string; vals: (number | null)[] }[] = [
     {
       key: "ratio",
@@ -142,8 +153,8 @@ export default function Valuation({
       note: `Line fitted on ${ms.fitRange} with ${ms.fitMa}D-avg AUM (R² ${bFit ? bFit.r2Levels.toFixed(2) : "—"}, ${bFit?.n ?? 0} sessions), read at today's AUM (₹${inr(bAum)} Cr) −10% / as is / +10%`,
       vals: fitT,
     },
-    { key: "pe", name: "PE", note: "FY28E PAT × target PE ÷ shares, discounted 2 periods (FY27, FY26 rates)", vals: peNow },
-    { key: "ps", name: "Mcap / Sales", note: "FY28E revenue × Mcap / Sales ÷ shares, discounted 2 periods", vals: psNow },
+    { key: "pe", name: "PE", note: `${fy}E PAT × target PE ÷ shares, discounted to FY27 (${discTxt}) and then to today (FY26 rate)`, vals: peNow },
+    { key: "ps", name: "Mcap / Sales", note: `${fy}E revenue × Mcap / Sales ÷ shares, discounted to FY27 (${discTxt}) and then to today`, vals: psNow },
   ];
   const wTotal = w.ratio + w.fit + w.pe + w.ps;
   const weighted = [0, 1, 2].map((i) => {
@@ -157,7 +168,7 @@ export default function Valuation({
     return wt ? sum / wt : null;
   });
 
-  const setTrio = (k: "pe" | "ps" | "pat" | "rev", i: number, v: string) =>
+  const setTrio = (k: TrioKey, i: number, v: string) =>
     setInp((p) => {
       const t = [...p[k]] as Trio;
       t[i] = num(v);
@@ -221,7 +232,7 @@ export default function Valuation({
             ))}
           </tr>
           <tr className="vs-strong">
-            <th scope="row">Price Target FY28</th>
+            <th scope="row">Price Target {fy}</th>
             {targets.map((t, i) => (
               <td key={i}>{inr(t)}</td>
             ))}
@@ -232,14 +243,27 @@ export default function Valuation({
               <td key={i}>{t != null && <Chg v={t / cmp - 1} />}</td>
             ))}
           </tr>
-          <tr>
-            <th scope="row">Discount % (FY27)</th>
-            <td>{inp.d27.toFixed(1)}%</td>
-            <td className="vs-in">
-              <input className="vm-in" inputMode="decimal" aria-label="Discount FY27" value={inp.d27} onChange={(e) => setInp((p) => ({ ...p, d27: num(e.target.value) ?? 0 }))} />
-            </td>
-            <td>{inp.d27.toFixed(1)}%</td>
-          </tr>
+          {year === 28 ? (
+            <tr>
+              <th scope="row">Discount % (FY27)</th>
+              <td>{inp.d27.toFixed(1)}%</td>
+              <td className="vs-in">
+                <input className="vm-in" inputMode="decimal" aria-label="Discount FY27" value={inp.d27} onChange={(e) => setInp((p) => ({ ...p, d27: num(e.target.value) ?? 0 }))} />
+              </td>
+              <td>{inp.d27.toFixed(1)}%</td>
+            </tr>
+          ) : (
+            <tr>
+              <th scope="row">
+                Discount rate p.a. ({fy} → FY27, {yrsTo27} yrs)
+              </th>
+              <td>{inp.dYr.toFixed(1)}%</td>
+              <td className="vs-in">
+                <input className="vm-in" inputMode="decimal" aria-label="Discount rate a year" value={inp.dYr} onChange={(e) => setInp((p) => ({ ...p, dYr: num(e.target.value) ?? 0 }))} />
+              </td>
+              <td>{inp.dYr.toFixed(1)}%</td>
+            </tr>
+          )}
           <tr>
             <th scope="row">Target Price FY27</th>
             {targets.map((t, i) => (
@@ -271,7 +295,9 @@ export default function Valuation({
     </div>
   );
 
-  const trioInput = (k: "pat" | "rev", i: number, label: string, follow: number | null) => (
+  const trioInput = (kind: "pat" | "rev", i: number, label: string, follow: number | null) => {
+    const k = kind === "pat" ? patK : revK;
+    return (
     <input
       className={`vm-in ${i !== 1 && inp[k][i] == null ? "is-band" : ""}`}
       inputMode="decimal"
@@ -280,7 +306,8 @@ export default function Valuation({
       value={inp[k][i] ?? (i === 1 && follow != null ? Math.round(follow) : "")}
       onChange={(e) => setTrio(k, i, e.target.value)}
     />
-  );
+    );
+  };
 
   const baseInput = (key: "shares", label: string, val: number | null) => (
     <input
@@ -346,8 +373,8 @@ export default function Valuation({
 
   return (
     <>
-      <section className="pl-panel vm" aria-label="Valuation FY28E" style={{ marginBottom: 16 }}>
-        <Band title="Valuation · FY28E" unit="Bear / Base / Bull · income ₹ Cr · targets ₹ per share">
+      <section className="pl-panel vm" aria-label="Valuation" style={{ marginBottom: 16 }}>
+        <Band title={`Valuation · ${fy}E`} unit="Bear / Base / Bull · income ₹ Cr · targets ₹ per share">
           <span className="vm-savebar">
             <span className="vm-savenote">{saveMsg ?? (dirty ? "Unsaved changes" : savedAtTxt ? `Saved for everyone · ${savedAtTxt}` : "Default inputs")}</span>
             <button type="button" className="vm-savebtn" disabled={!dirty || saving} onClick={save}>
@@ -355,17 +382,32 @@ export default function Valuation({
             </button>
           </span>
         </Band>
+        <div className="vm-yearbar">
+          <span className="vm-yearlbl">Target year</span>
+          <div className="vm-seg" role="group" aria-label="Target year">
+            {TARGET_YEARS.map((y) => (
+              <button key={y} type="button" aria-pressed={year === y} onClick={() => setInp((p) => ({ ...p, year: y as TargetYear }))}>
+                FY{y}
+              </button>
+            ))}
+          </div>
+          <span className="vm-yearnote">
+            {year === 28
+              ? `FY28 target → FY27 at the FY27 discount (${inp.d27}%)`
+              : `${fy} target ÷ (1 + ${inp.dYr}%)^${yrsTo27} → FY27 price`}
+          </span>
+        </div>
         <div className="vs-grid">
           {MethodTable({
             caption: (
               <>
-                <b>PE method</b> FY28E PAT × target PE ÷ shares, discounted to today
+                <b>PE method</b> {fy}E PAT × target PE ÷ shares, discounted to FY27 and today
               </>
             ),
             rowsTop: [
-              ["PAT FY28E (₹ Cr)", trioInput("pat", 0, "PAT FY28E", patBase), trioInput("pat", 1, "PAT FY28E", patDef), trioInput("pat", 2, "PAT FY28E", patBase)],
+              [`PAT ${fy}E (₹ Cr)`, trioInput("pat", 0, `PAT ${fy}E`, patBase), trioInput("pat", 1, `PAT ${fy}E`, patDef), trioInput("pat", 2, `PAT ${fy}E`, patBase)],
               ["Shares (Cr)", shares.toFixed(2), baseInput("shares", "Shares (Cr)", shares), shares.toFixed(2)],
-              ["EPS FY28E (₹)", eps[0]?.toFixed(1) ?? "—", eps[1]?.toFixed(1) ?? "—", eps[2]?.toFixed(1) ?? "—"],
+              [`EPS ${fy}E (₹)`, eps[0]?.toFixed(1) ?? "—", eps[1]?.toFixed(1) ?? "—", eps[2]?.toFixed(1) ?? "—"],
             ],
             multLabel: "PE (x)",
             k: "pe",
@@ -375,13 +417,13 @@ export default function Valuation({
           {MethodTable({
             caption: (
               <>
-                <b>Mcap / Sales method</b> FY28E revenue × Mcap / Sales multiple ÷ shares, discounted to today
+                <b>Mcap / Sales method</b> {fy}E revenue × Mcap / Sales multiple ÷ shares, discounted to FY27 and today
               </>
             ),
             rowsTop: [
-              ["Revenue FY28E (₹ Cr)", trioInput("rev", 0, "Revenue FY28E", revBase), trioInput("rev", 1, "Revenue FY28E", revDef), trioInput("rev", 2, "Revenue FY28E", revBase)],
+              [`Revenue ${fy}E (₹ Cr)`, trioInput("rev", 0, `Revenue ${fy}E`, revBase), trioInput("rev", 1, `Revenue ${fy}E`, revDef), trioInput("rev", 2, `Revenue ${fy}E`, revBase)],
               ["Shares (Cr)", shares.toFixed(2), baseInput("shares", "Shares (Cr)", shares), shares.toFixed(2)],
-              ["Revenue / share FY28E (₹)", rps[0]?.toFixed(1) ?? "—", rps[1]?.toFixed(1) ?? "—", rps[2]?.toFixed(1) ?? "—"],
+              [`Revenue / share ${fy}E (₹)`, rps[0]?.toFixed(1) ?? "—", rps[1]?.toFixed(1) ?? "—", rps[2]?.toFixed(1) ?? "—"],
             ],
             multLabel: "Mcap / Sales (x)",
             k: "ps",
@@ -392,7 +434,7 @@ export default function Valuation({
         <p className="aa-note" style={{ padding: "0px 12px 12px" }}>
           Every white cell is editable: PAT, revenue and shares, the PE and Mcap / Sales multiples, and the discount rates (plus the weights and settings in
           the Target Price table below). Edits apply to your screen straight away; <b>Save</b> stores them for everyone. Blank Bear / Bull PAT and revenue
-          follow Base. Base PAT and revenue default to TTM × 1.15² (TTM PAT ₹{inr(ttmPat)} Cr, TTM revenue ₹{inr(ttmRev)} Cr from the Ace Equity
+          follow Base. Each target year (FY28 / FY29 / FY30) keeps its own PAT and revenue; Base defaults to TTM × 1.15² / 1.15³ / 1.15⁴ (TTM PAT ₹{inr(ttmPat)} Cr, TTM revenue ₹{inr(ttmRev)} Cr from the Ace Equity
           multiples) until typed. Grey PE and Mcap / Sales multiples are the chart&apos;s 3Y −1 SD / Mean / +1 SD; type to override, clear to go back to the
           band. Upsides use the last close.
         </p>
@@ -566,7 +608,7 @@ export default function Valuation({
           </table>
         </div>
         <p className="aa-note" style={{ padding: "0px 12px 12px" }}>
-          PE, Mcap / Sales, PAT, revenue, shares and discount rates are edited in the Valuation · FY28E tables at the top.
+          PE, Mcap / Sales, PAT, revenue, shares, the target year and discount rates are edited in the Valuation tables at the top.
         </p>
       </section>
     </>

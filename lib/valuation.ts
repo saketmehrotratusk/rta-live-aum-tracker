@@ -5,13 +5,22 @@ import { RANGES, type Range } from "./stats";
 /** Bear / Base / Bull; null = not typed (Bear/Bull follow Base, Base uses the default). */
 export type Trio = [number | null, number | null, number | null];
 
+export const TARGET_YEARS = [28, 29, 30] as const;
+export type TargetYear = (typeof TARGET_YEARS)[number];
+
 export interface ValInputs {
+  year: TargetYear; // fiscal year the PAT / revenue estimates and target are for
   pat: Trio; // FY28E PAT, Rs Cr
   rev: Trio; // FY28E revenue, Rs Cr
+  pat29: Trio; // FY29E PAT
+  rev29: Trio;
+  pat30: Trio; // FY30E PAT
+  rev30: Trio;
   shares: number | null; // crore shares
   pe: Trio; // target PE (null = band default)
   ps: Trio; // target Mcap / Sales (null = band default)
-  d27: number; // discount % FY27
+  d27: number; // discount % FY27 (FY28 target -> FY27)
+  dYr: number; // discount rate % a year (FY29 / FY30 target -> FY27, compounded)
   d26: number; // discount % FY26
 }
 export interface ValWeights {
@@ -41,7 +50,21 @@ export interface SavedValuation extends ValuationConfig {
 export const TODAY_DAYS = [0, 5, 10, 20];
 
 export const DEFAULT_VALUATION: ValuationConfig = {
-  inputs: { pat: [null, null, null], rev: [null, null, null], shares: null, pe: [null, null, null], ps: [null, null, null], d27: 20, d26: 10 },
+  inputs: {
+    year: 28,
+    pat: [null, null, null],
+    rev: [null, null, null],
+    pat29: [null, null, null],
+    rev29: [null, null, null],
+    pat30: [null, null, null],
+    rev30: [null, null, null],
+    shares: null,
+    pe: [null, null, null],
+    ps: [null, null, null],
+    d27: 20,
+    dYr: 18,
+    d26: 10,
+  },
   weights: { ratio: 30, fit: 15, pe: 50, ps: 5 },
   methods: { ratioRange: "3Y", ratioMa: 10, ratioToday: 0, fitRange: "3Y", fitMa: 10, fitToday: 0 },
   bandRange: "3Y",
@@ -66,6 +89,13 @@ export function parseValuation(v: unknown): ValuationConfig | null {
   const w = (o.weights ?? {}) as Record<string, unknown>;
   const m = (o.methods ?? {}) as Record<string, unknown>;
   const pat = trio(i.pat, 0, 1e7), rev = trio(i.rev, 0, 1e7), pe = trio(i.pe, 0, 1000), ps = trio(i.ps, 0, 1000);
+  // fields added later: configs saved before them fall back to the defaults
+  const blank: Trio = [null, null, null];
+  const opt = (x: unknown) => (x === undefined ? blank : trio(x, 0, 1e7));
+  const pat29 = opt(i.pat29), rev29 = opt(i.rev29), pat30 = opt(i.pat30), rev30 = opt(i.rev30);
+  const year = i.year === undefined ? 28 : TARGET_YEARS.find((y) => y === i.year);
+  const dYr = i.dYr === undefined ? 18 : numIn(i.dYr, -50, 100);
+  if (!pat29 || !rev29 || !pat30 || !rev30 || !year || dYr == null) return null;
   const shares = numIn(i.shares, 0.0001, 1e5);
   const d27 = numIn(i.d27, -50, 100), d26 = numIn(i.d26, -50, 100);
   if (!pat || !rev || !pe || !ps || shares === undefined || d27 == null || d26 == null) return null;
@@ -87,7 +117,7 @@ export function parseValuation(v: unknown): ValuationConfig | null {
   const bandRange = rng(o.bandRange);
   if (!bandRange) return null;
   return {
-    inputs: { pat, rev, shares, pe, ps, d27, d26 },
+    inputs: { year, pat, rev, pat29, rev29, pat30, rev30, shares, pe, ps, d27, dYr, d26 },
     weights: weights as ValWeights,
     methods: methods as ValMethods,
     bandRange,

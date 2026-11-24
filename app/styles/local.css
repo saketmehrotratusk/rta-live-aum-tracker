@@ -169,3 +169,19 @@ body {
 .aa .vm-savebtn { all: unset; cursor: pointer; background: #fff; color: var(--pl-color-primary); font: 700 11px/1 var(--pl-font-condensed); letter-spacing: 0.06em; text-transform: uppercase; padding: 5px 12px; }
 .aa .vm-savebtn:disabled { opacity: 0.45; cursor: default; }
 .aa .vm-savebtn:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+
+/* Valuation target-year toggle */
+.aa .vm-yearbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 12px 0; }
+.aa .vm-yearlbl { font: 600 11px/1.2 var(--pl-font-condensed); letter-spacing: 0.06em; text-transform: uppercase; color: var(--pl-color-text-muted); }
+.aa .vm-yearnote { font-size: 11.5px; color: var(--pl-color-text-muted); }
+
+/* AUM Predictor: market share and blended yield */
+.aa .ms-in { width: 6rem; min-width: 0; }
+.aa .ms-wrap { overflow-x: auto; padding: 0 12px 4px; }
+.aa .ms-t { width: 100%; border-collapse: collapse; font: 500 13px/1.3 var(--pl-font-sans); font-variant-numeric: tabular-nums; }
+.aa .ms-t th, .aa .ms-t td { border-bottom: 1px solid var(--pl-ledger-rule); padding: 7px 8px; text-align: right; white-space: nowrap; }
+.aa .ms-t thead th { font: 600 11px/1.2 var(--pl-font-condensed); letter-spacing: 0.06em; text-transform: uppercase; color: var(--pl-color-text-muted); border-bottom: 1px solid var(--pl-color-border); }
+.aa .ms-t th:first-child { text-align: left; }
+.aa .ms-t tbody th { font-weight: 600; }
+.aa .ms-t tr.is-cur th, .aa .ms-t tr.is-cur td { background: #fbf3f3; }
+.aa .ms-t td.ms-yield { font-weight: 700; color: var(--pl-color-primary); }

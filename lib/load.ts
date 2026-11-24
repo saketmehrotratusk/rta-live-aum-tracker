@@ -6,6 +6,7 @@ import { buildAumDaily } from "./aumModel";
 import type { AumRow, Dataset } from "./data";
 import { BUILTIN_VIEW, parseView, type SavedView } from "./view";
 import { DEFAULT_VALUATION, parseValuation, type SavedValuation } from "./valuation";
+import { DEFAULT_MARKET_SHARE, parseMarketShare, type SavedMarketShare } from "./marketShare";
 
 const toAumRow = (r: {
   d: string;
@@ -157,4 +158,15 @@ export async function loadValuation(companyKey = "CAMS"): Promise<SavedValuation
   const v = parseValuation(data?.value);
   const at = (data?.value as { savedAt?: unknown } | undefined)?.savedAt;
   return v ? { ...v, savedAt: typeof at === "string" ? at : null } : { ...DEFAULT_VALUATION, savedAt: null };
+}
+
+export async function loadMarketShare(): Promise<SavedMarketShare> {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+  if (!url || !key) return { ...DEFAULT_MARKET_SHARE, savedAt: null };
+  const sb = createClient(url, key, { auth: { persistSession: false } });
+  const { data } = await sb.from("app_settings").select("value").eq("key", "market_share").maybeSingle();
+  const v = parseMarketShare(data?.value);
+  const at = (data?.value as { savedAt?: unknown } | undefined)?.savedAt;
+  return v ? { ...v, savedAt: typeof at === "string" ? at : null } : { ...DEFAULT_MARKET_SHARE, savedAt: null };
 }

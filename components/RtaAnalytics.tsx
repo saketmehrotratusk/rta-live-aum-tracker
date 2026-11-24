@@ -4,6 +4,7 @@ import { BASES, BASIS_LABEL, BASIS_UNIT, joined, type Basis, type Dataset } from
 import { computeFit, type FitSettings } from "@/lib/fit";
 import { describeView, sameView, type CompanyKey, type DashboardView, type SavedView, type Section } from "@/lib/view";
 import type { SavedValuation, ValuationConfig } from "@/lib/valuation";
+import type { SavedMarketShare } from "@/lib/marketShare";
 import { fmtDow, inr } from "@/lib/stats";
 import AumSummary from "./sections/AumSummary";
 import Predictor from "./sections/Predictor";
@@ -63,10 +64,12 @@ export default function RtaAnalytics({
   datasets,
   defaultView,
   valuations,
+  marketShare,
 }: {
   datasets: Dataset[];
   defaultView: SavedView;
   valuations: Record<string, SavedValuation>;
+  marketShare: SavedMarketShare;
 }) {
   const live = useLive();
   const [company, setCompany] = useState<CompanyKey>(defaultView.company);
@@ -81,6 +84,7 @@ export default function RtaAnalytics({
   // Valuation Model inputs per RTA: shared saved copy + this screen's working copy (kept across section/RTA switches)
   const [valSavedAll, setValSavedAll] = useState<Record<string, SavedValuation>>(valuations);
   const [valCfgAll, setValCfgAll] = useState<Record<string, ValuationConfig>>(valuations);
+  const [msSaved, setMsSaved] = useState<SavedMarketShare>(marketShare);
   const valSaved = valSavedAll[company];
   const valCfg = valCfgAll[company];
   const setValCfg = (f: (c: ValuationConfig) => ValuationConfig) => setValCfgAll((all) => ({ ...all, [company]: f(all[company]) }));
@@ -256,7 +260,7 @@ export default function RtaAnalytics({
             {section === "summary" && <AumSummary aum={ds.aum} basis={basis} asOf={ds.asOf} debtRate={ds.debtRate} />}
             {section === "ratio" && fit && <Ratio fit={fit} s={s} ticker={ds.company.ticker} basisUnit={BASIS_UNIT[basis]} priceNote={priceNote} />}
             {section === "regression" && fit && <Regression fit={fit} s={s} ticker={ds.company.ticker} modelledN={modelledN} priceNote={priceNote} />}
-            {section === "predictor" && <Predictor all={all} s={s} basisUnit={BASIS_UNIT[basis]} />}
+            {section === "predictor" && <Predictor all={all} s={s} basisUnit={BASIS_UNIT[basis]} company={company} marketShare={msSaved} onShareSaved={setMsSaved} />}
             {section === "valuation" && (
               <Valuation
                 ds={ds}
