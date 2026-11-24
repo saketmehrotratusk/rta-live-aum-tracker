@@ -61,9 +61,9 @@ export function quarterModel(all: Joined[], cur: RtaKey, fc: Forecast, marketSha
     const lastAvg = quarterAvg(all, lastQ.end);
     const lastYield = lastAvg ? ((mfRev(lastQ, cur) * 4) / (lastAvg * qShare(lastQ, cur))) * 1e4 : null;
     const share = shareOf(marketShare, cur);
-    // KFintech: opex at the latest reported quarter's run rate; CAMS: the AUM Predictor input.
-    const kfinLast = KFIN_PL[lastQ.end];
-    const opexQ = cur === "KFINTECH" && kfinLast ? kfinLast.opex : marketShare.opexQ[cur];
+    // Opex at the latest reported quarter's run rate (both RTAs); the AUM Predictor input only if it's missing.
+    const lastOpex = cur === "CAMS" ? lastQ.CAMS.opex : KFIN_PL[lastQ.end]?.opex;
+    const opexQ = lastOpex ?? marketShare.opexQ[cur];
     const g = fc.aumGrowth / 100;
     const yc = fc.yieldChgQ / 100;
     const og = fc.otherGrowthQ[cur] / 100;
@@ -320,17 +320,18 @@ export function annualModel({
   return { years, endAum, eqNow, debtNow, nNow, niftyAt, fys, asOf: L.d };
 }
 
-/** FY28E–FY30E PAT and revenue for the Valuation Model, from the saved assumptions. */
+/** FY27E (Quarter Predictor) and FY28E–FY30E PAT, revenue and EPS for the Valuation Model, from the saved assumptions. */
 export function projectYears(all: Joined[], aumRows: AumRow[], basis: Basis, cur: RtaKey, fc: Forecast, ms: MarketShare, niftyNow: number) {
   const q = quarterModel(all, cur, fc, ms);
   if (!q.fyCur) return {};
   // The Valuation Model always takes the simple-AUM-growth path, whichever method the Annual Predictor shows.
   const fcG: Forecast = { ...fc, annual: { ...fc.annual, method: "growth" } };
   const { years } = annualModel({ cur, basis, aumRows, niftyNow, fy26: q.fyPrev, fy27: q.fyCur, q4Aum: q.proj[1].col.aum, shares: q.shares, fc: fcG });
-  const out: Record<number, { pat: number | null; rev: number | null }> = {};
+  const out: Record<number, { pat: number | null; rev: number | null; eps: number | null }> = {};
+  out[27] = { pat: q.fyCur.pat, rev: q.fyCur.total, eps: q.fyCur.eps };
   for (const fy of ANNUAL_YEARS) {
     const y = years.find((x) => x.label === `FY${fy}E`);
-    if (y) out[fy] = { pat: y.pat, rev: y.total };
+    if (y) out[fy] = { pat: y.pat, rev: y.total, eps: y.eps };
   }
   return out;
 }

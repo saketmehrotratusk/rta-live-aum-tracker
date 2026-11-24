@@ -53,7 +53,7 @@ export default function Valuation({
   setCfg: (f: (c: ValuationConfig) => ValuationConfig) => void;
   saved: SavedValuation;
   onSaved: (v: SavedValuation) => void;
-  projected: Record<number, { pat: number | null; rev: number | null }>;
+  projected: Record<number, { pat: number | null; rev: number | null; eps: number | null }>;
 }) {
   const last = ds.prices[ds.prices.length - 1];
   const cmp = last.c;
@@ -194,6 +194,8 @@ export default function Valuation({
   };
   const modelVals = { rev: TARGET_YEARS.map((y) => projected[y]?.rev ?? null), pat: TARGET_YEARS.map((y) => projected[y]?.pat ?? null) };
   const baseVals = { rev: TARGET_YEARS.map((y) => baseFor(y, "rev")), pat: TARGET_YEARS.map((y) => baseFor(y, "pat")) };
+  const epsOf = (p: number | null) => (p == null || !shares ? null : p / shares);
+  const flowYears = [27, ...TARGET_YEARS];
   const vsAvg = (v: number | null, a: number | null) => (v == null || a == null || a === 0 ? null : v / a - 1);
 
   const setTrio = (k: TrioKey, i: number, v: string) =>
@@ -452,6 +454,61 @@ export default function Valuation({
         </p>
       </section>
 
+      <section className="pl-panel vm" aria-label="Predictor flow" style={{ marginBottom: 16 }}>
+        <Band title="From the predictor" unit="₹ Cr · EPS ₹ · simple industry AUM growth path" />
+        <div className="ms-wrap" style={{ paddingTop: 10 }}>
+          <table className="ms-t">
+            <thead>
+              <tr>
+                <th scope="col"></th>
+                {flowYears.map((y) => (
+                  <th key={y} scope="col" className={y === year ? "is-cur" : ""}>
+                    FY{y}E
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row">Revenue (Annual Predictor)</th>
+                {flowYears.map((y) => (
+                  <td key={y}>{inr(projected[y]?.rev)}</td>
+                ))}
+              </tr>
+              <tr className="ms-strong">
+                <th scope="row">PAT (Annual Predictor)</th>
+                {flowYears.map((y) => (
+                  <td key={y}>{inr(projected[y]?.pat)}</td>
+                ))}
+              </tr>
+              <tr className="ms-strong">
+                <th scope="row">EPS (Annual Predictor, ₹)</th>
+                {flowYears.map((y) => (
+                  <td key={y} className="ms-yield">{inr(projected[y]?.eps, 2)}</td>
+                ))}
+              </tr>
+              <tr>
+                <th scope="row">PAT used in Valuation (Base)</th>
+                {flowYears.map((y) => (
+                  <td key={y}>{y === 27 ? "" : inr(baseFor(y as TargetYear, "pat"))}</td>
+                ))}
+              </tr>
+              <tr>
+                <th scope="row">EPS used in Valuation (Base ÷ {inr(shares, 2)} Cr shares, ₹)</th>
+                {flowYears.map((y) => (
+                  <td key={y}>{y === 27 ? "" : inr(epsOf(baseFor(y as TargetYear, "pat")), 2)}</td>
+                ))}
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p className="aa-note" style={{ padding: "8px 12px 12px" }}>
+          FY27E is the Quarter Predictor (2 reported quarters + 2 estimates). FY28E–FY30E always come from the Annual Predictor&apos;s simple industry AUM growth
+          method (growth rate set there), whichever method that tab is showing. The predictor&apos;s EPS uses its share count (latest PAT ÷ EPS); the Valuation
+          rows use the Shares input above. A typed Base PAT in the Valuation table overrides the predictor for that year.
+        </p>
+      </section>
+
       <section className="pl-panel vm" aria-label="Sell-side triangulation" style={{ marginBottom: 16 }}>
         <Band title="Sell-side triangulation" unit="₹ Cr · FY28E / FY29E / FY30E · target price ₹ per share">
           <span className="vm-savebar">
@@ -471,6 +528,11 @@ export default function Valuation({
                 {TARGET_YEARS.map((y) => (
                   <th key={`p${y}`} scope="col">
                     PAT FY{y}E
+                  </th>
+                ))}
+                {TARGET_YEARS.map((y) => (
+                  <th key={`e${y}`} scope="col">
+                    EPS FY{y}E (₹)
                   </th>
                 ))}
                 <th scope="col">Target price</th>
@@ -505,6 +567,9 @@ export default function Valuation({
                       </td>
                     )),
                   )}
+                  {b.pat.map((p, j) => (
+                    <td key={`e${j}`}>{inr(epsOf(p), 2)}</td>
+                  ))}
                   <td className="vs-in">
                     <input
                       className="vm-in"
@@ -527,6 +592,9 @@ export default function Valuation({
                 {[...brokerAvg.rev, ...brokerAvg.pat].map((v, i) => (
                   <td key={i}>{inr(v)}</td>
                 ))}
+                {brokerAvg.pat.map((v, i) => (
+                  <td key={`e${i}`}>{inr(epsOf(v), 2)}</td>
+                ))}
                 <td>{brokerAvg.tp == null ? "—" : <>₹{inr(brokerAvg.tp)} <Chg v={brokerAvg.tp / cmp - 1} /></>}</td>
                 <td />
               </tr>
@@ -534,6 +602,9 @@ export default function Valuation({
                 <th scope="row">Dashboard model (Annual Predictor)</th>
                 {[...modelVals.rev, ...modelVals.pat].map((v, i) => (
                   <td key={i}>{inr(v)}</td>
+                ))}
+                {TARGET_YEARS.map((y) => (
+                  <td key={`e${y}`}>{inr(projected[y]?.eps, 2)}</td>
                 ))}
                 <td>{weighted[1] == null ? "—" : <>₹{inr(weighted[1])} <small>(Base FY27)</small></>}</td>
                 <td />
@@ -543,6 +614,10 @@ export default function Valuation({
                 {[...modelVals.rev.map((v, i) => vsAvg(v, brokerAvg.rev[i])), ...modelVals.pat.map((v, i) => vsAvg(v, brokerAvg.pat[i]))].map((v, i) => (
                   <td key={i}>{v == null ? "—" : <Chg v={v} />}</td>
                 ))}
+                {TARGET_YEARS.map((y, i) => {
+                  const v = vsAvg(projected[y]?.eps ?? null, epsOf(brokerAvg.pat[i]));
+                  return <td key={`e${y}`}>{v == null ? "—" : <Chg v={v} />}</td>;
+                })}
                 <td>{weighted[1] == null || brokerAvg.tp == null ? "—" : <Chg v={weighted[1] / brokerAvg.tp - 1} />}</td>
                 <td />
               </tr>
@@ -550,6 +625,9 @@ export default function Valuation({
                 <th scope="row">Valuation Base (as used above)</th>
                 {[...baseVals.rev, ...baseVals.pat].map((v, i) => (
                   <td key={i}>{inr(v)}</td>
+                ))}
+                {baseVals.pat.map((v, i) => (
+                  <td key={`e${i}`}>{inr(epsOf(v), 2)}</td>
                 ))}
                 <td />
                 <td />
@@ -559,6 +637,10 @@ export default function Valuation({
                 {[...baseVals.rev.map((v, i) => vsAvg(v, brokerAvg.rev[i])), ...baseVals.pat.map((v, i) => vsAvg(v, brokerAvg.pat[i]))].map((v, i) => (
                   <td key={i}>{v == null ? "—" : <Chg v={v} />}</td>
                 ))}
+                {baseVals.pat.map((v, i) => {
+                  const d = vsAvg(v, brokerAvg.pat[i]);
+                  return <td key={`e${i}`}>{d == null ? "—" : <Chg v={d} />}</td>;
+                })}
                 <td />
                 <td />
               </tr>

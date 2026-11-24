@@ -206,10 +206,10 @@ export default function QuarterPredictor({
         </div>
         <p className="aa-note" style={{ padding: "8px 12px 12px" }}>
           Shaded columns are estimates. Estimated quarters: MF revenue = average industry {basisUnit} × market share × MF yield ÷ 4; other revenue = {lastQ.q}{" "}
-          × (1 + growth) per quarter; opex = {cur === "KFINTECH" ? `the latest reported quarter's opex (${lastQ.q}, ₹${inr(model.opexQ, 1)} Cr)` : "the quarterly opex from the AUM Predictor tab"} (Q4 grows by the opex growth).
+          × (1 + growth) per quarter; opex = the latest reported quarter's opex ({lastQ.q}, ₹{inr(model.opexQ, 1)} Cr; Q4 grows by the opex growth).
           {
             ` PBT = EBITDA + other income − interest − depreciation (a quarter of the yearly figure); PAT = PBT × (1 − tax); EPS = PAT ÷ ${inr(model.shares, 2)} Cr shares (Sep-26 PAT ÷ EPS). Reported other income to EPS are ${name}'s consolidated quarterly results.`} {fyCur?.label ?? "FY"} = the two reported
-          quarters + the two estimates. Market share{cur === "CAMS" ? " and opex are" : " is"} edited and saved in the AUM Predictor tab; the inputs above are saved here for everyone.
+          quarters + the two estimates. Market share is edited and saved in the AUM Predictor tab; the inputs above are saved here for everyone.
           Industry AUM follows the AUM switch at the top. Actuals from {QUARTERLY_SOURCE}.
 
         </p>
