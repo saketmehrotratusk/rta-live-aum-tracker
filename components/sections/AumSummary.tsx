@@ -10,9 +10,9 @@ type K = "tot" | "eq" | "ehs" | "debt" | "oth";
 const VIEWS: { k: K; label: string; title: string; first: string }[] = [
   { k: "tot", label: "Total", title: "Industry Total AUM (incl. debt)", first: "Total" },
   { k: "eq", label: "Equity", title: "Industry Equity AUM", first: "Equity" },
-  { k: "ehs", label: "Equity + Hybrid + Sol", title: "Industry Equity + Hybrid + Solution-oriented AUM", first: "Eq + Hyb" },
-  { k: "debt", label: "Debt", title: "Industry Debt AUM (excl. liquid and overnight)", first: "Debt" },
-  { k: "oth", label: "Others", title: "Industry Other AUM (index funds, ETFs, FoFs)", first: "Others" },
+  { k: "ehs", label: "Equity + Hybrid + Sol", title: "Industry Eq + Hybrid + Sol AUM", first: "Eq + Hyb" },
+  { k: "debt", label: "Debt", title: "Industry Debt AUM (excl. liquid, overnight)", first: "Debt" },
+  { k: "oth", label: "Others", title: "Industry Other AUM (index, ETF, FoF)", first: "Others" },
 ];
 
 function bucketize(rows: Row[], basis: K, keyOf: (d: string) => [string, string]): Bucket[] {
@@ -279,16 +279,16 @@ function View({ aum, basis, title, first, hideWeekday }: { aum: Row[]; basis: K;
 
 export default function AumSummary({ aum, asOf, debtRate, isLive }: { aum: AumRow[]; asOf: string; debtRate: number; isLive: boolean }) {
   const [hideWeekday, setHideWeekday] = useState(true);
-  const [cat, setCat] = useState<K>("tot");
+  const [sel, setSel] = useState<K[]>(["tot"]); // tiles toggle tables on and off; at least one stays on
+  const toggle = (k: K) => setSel((cur) => (cur.includes(k) ? (cur.length > 1 ? cur.filter((x) => x !== k) : cur) : VIEWS.map((v) => v.k).filter((x) => x === k || cur.includes(x))));
   const rows = useMemo<Row[]>(() => aum.map((r) => ({ ...r, oth: r.exd - r.ehs })), [aum]);
   const now = rows[rows.length - 1];
-  const v = VIEWS.find((x) => x.k === cat)!;
   const status = isLive ? "live" : now.rep ? "month-end actual" : "modelled";
   return (
     <>
-      <div className="as-tiles" role="group" aria-label="AUM category">
+      <div className="as-tiles" role="group" aria-label="AUM categories shown">
         {VIEWS.map((x) => (
-          <button key={x.k} type="button" className="as-tile" aria-pressed={cat === x.k} data-on={cat === x.k ? "1" : undefined} onClick={() => setCat(x.k)}>
+          <button key={x.k} type="button" className="as-tile" aria-pressed={sel.includes(x.k)} data-on={sel.includes(x.k) ? "1" : undefined} onClick={() => toggle(x.k)}>
             <span className="as-tile-k">{x.label}</span>
             <span className="as-tile-v">₹{inr(now[x.k])} Cr</span>
             <span className="as-tile-n">
@@ -297,18 +297,24 @@ export default function AumSummary({ aum, asOf, debtRate, isLive }: { aum: AumRo
           </button>
         ))}
       </div>
-      <section className="pl-panel" aria-label={v.title}>
-        <div className="pl-band">
-          {v.title} <span className="pl-band-unit">₹ Cr · daily avg</span>
-          <label className="pl-band-toggle">
-            <input type="checkbox" checked={hideWeekday} onChange={(e) => setHideWeekday(e.target.checked)} />
-            Hide weekday tables
-          </label>
-        </div>
-        <div className="pl-row">
-          <View key={cat} aum={rows} basis={cat} title={v.title} first={v.first} hideWeekday={hideWeekday} />
-        </div>
-      </section>
+      <div className="as-bar">
+        <span>Click a tile to show or hide its table; several can be open side by side.</span>
+        <label>
+          <input type="checkbox" checked={hideWeekday} onChange={(e) => setHideWeekday(e.target.checked)} /> Hide weekday tables
+        </label>
+      </div>
+      <div className="as-grid">
+        {VIEWS.filter((x) => sel.includes(x.k)).map((v) => (
+          <section key={v.k} className="pl-panel as-card" aria-label={v.title}>
+            <div className="pl-band">
+              {v.title} <span className="pl-band-unit">₹ Cr · daily avg</span>
+            </div>
+            <div className="as-card-body">
+              <View aum={rows} basis={v.k} title={v.title} first={v.first} hideWeekday={hideWeekday} />
+            </div>
+          </section>
+        ))}
+      </div>
       <p className="aa-note">
         Every figure is the average daily industry AUM over the window (sum of daily values ÷ trading days), data to {asOf}. Only month-end values are
         actual; days in between are modelled. The tiles show the latest day ({isLive ? "live, NIFTY 500-linked" : status}). Equity, hybrid,
