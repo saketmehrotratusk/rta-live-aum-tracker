@@ -215,8 +215,15 @@ body {
 .nt-body ol{margin:0;padding-left:20px}
 .nt-body li{margin-bottom:8px}
 
-/* AUM Summary: three views side by side */
-.aa .as-views { gap: 12px; }
-.aa .as-view { flex: 1 1 0; min-width: 330px; display: flex; flex-direction: column; gap: 8px; }
-.aa .as-view .pl-period { width: 100%; flex: none; min-width: 0; }
-.aa .as-title { font: 700 12px/1.2 var(--pl-font-condensed); letter-spacing: 0.06em; text-transform: uppercase; color: var(--pl-color-primary); padding: 2px 2px 0; }
+/* AUM Summary: category tiles (live AUM) that pick the table below */
+.aa .as-view { display: contents; } /* tables sit in .pl-row exactly as before */
+.aa .as-tiles { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin-bottom: 12px; }
+@media (max-width: 900px) { .aa .as-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.aa .as-tile { all: unset; box-sizing: border-box; cursor: pointer; display: flex; flex-direction: column; gap: 2px; padding: 8px 12px; background: #fff; border: 1px solid var(--pl-color-border); border-top: 3px solid var(--pl-color-border); }
+.aa .as-tile:hover { border-top-color: var(--pl-color-text-muted); }
+.aa .as-tile[data-on] { border-top-color: var(--pl-color-primary); background: #fbf3f3; }
+.aa .as-tile:focus-visible { outline: 2px solid var(--pl-color-primary); outline-offset: 1px; }
+.aa .as-tile-k { font: 700 11px/1.2 var(--pl-font-condensed); letter-spacing: 0.06em; text-transform: uppercase; color: var(--pl-color-text-muted); }
+.aa .as-tile[data-on] .as-tile-k { color: var(--pl-color-primary); }
+.aa .as-tile-v { font: 700 16px/1.3 var(--pl-font-sans); font-variant-numeric: tabular-nums; color: var(--pl-color-text); }
+.aa .as-tile-n { font-size: 11px; color: var(--pl-color-text-muted); }

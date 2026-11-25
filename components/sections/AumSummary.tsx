@@ -6,11 +6,13 @@ import { Chg } from "../ui";
 
 type Bucket = { key: string; label: string; vals: number[] };
 type Row = AumRow & { oth: number };
-type K = "tot" | "eq" | "oth";
-const VIEWS: { k: K; title: string; first: string }[] = [
-  { k: "tot", title: "Total AUM", first: "Total" },
-  { k: "eq", title: "Equity AUM", first: "Equity" },
-  { k: "oth", title: "Debt & others (Total − Equity)", first: "Debt & oth." },
+type K = "tot" | "eq" | "ehs" | "debt" | "oth";
+const VIEWS: { k: K; label: string; title: string; first: string }[] = [
+  { k: "tot", label: "Total", title: "Industry Total AUM (incl. debt)", first: "Total" },
+  { k: "eq", label: "Equity", title: "Industry Equity AUM", first: "Equity" },
+  { k: "ehs", label: "Equity + Hybrid + Sol", title: "Industry Equity + Hybrid + Solution-oriented AUM", first: "Eq + Hyb" },
+  { k: "debt", label: "Debt", title: "Industry Debt AUM (excl. liquid and overnight)", first: "Debt" },
+  { k: "oth", label: "Others", title: "Industry Other AUM (index funds, ETFs, FoFs)", first: "Others" },
 ];
 
 function bucketize(rows: Row[], basis: K, keyOf: (d: string) => [string, string]): Bucket[] {
@@ -70,7 +72,7 @@ function View({ aum, basis, title, first, hideWeekday }: { aum: Row[]; basis: K;
   // The period holding the latest day is still running (and live today in market hours): label it so.
   const lastD = aum[aum.length - 1].d;
   const tagLive = (b: Bucket[], key: string, tag: string) => b.map((x) => (x.key === key ? { ...x, label: `${x.label} ${tag}` } : x));
-  const years = useMemo(() => tagLive(bucketize(aum, basis, (d) => [String(fy(d)), `FY ${fy(d)}`]), String(fy(lastD)), "YTD live"), [aum, basis, lastD]);
+  const years = useMemo(() => tagLive(bucketize(aum, basis, (d) => [String(fy(d)), `FY ${fy(d)}`]), String(fy(lastD)), "YTD"), [aum, basis, lastD]);
   const quarters = useMemo(
     () => tagLive(bucketize(aum, basis, (d) => [`${fy(d)}-Q${fq(d)}`, `Q${fq(d)} FY ${fy(d)}`]), `${fy(lastD)}-Q${fq(lastD)}`, "live"),
     [aum, basis, lastD],
@@ -131,7 +133,6 @@ function View({ aum, basis, title, first, hideWeekday }: { aum: Row[]; basis: K;
 
   return (
     <div className="as-view" aria-label={title}>
-          <div className="as-title">{title}</div>
           <table className="pl-period">
             <colgroup>
               <col className="pl-col-period" />
@@ -276,31 +277,44 @@ function View({ aum, basis, title, first, hideWeekday }: { aum: Row[]; basis: K;
   );
 }
 
-export default function AumSummary({ aum, asOf, debtRate }: { aum: AumRow[]; asOf: string; debtRate: number }) {
+export default function AumSummary({ aum, asOf, debtRate, isLive }: { aum: AumRow[]; asOf: string; debtRate: number; isLive: boolean }) {
   const [hideWeekday, setHideWeekday] = useState(true);
-  const rows = useMemo(() => aum.map((r) => ({ ...r, oth: r.tot - r.eq })), [aum]);
+  const [cat, setCat] = useState<K>("tot");
+  const rows = useMemo<Row[]>(() => aum.map((r) => ({ ...r, oth: r.exd - r.ehs })), [aum]);
+  const now = rows[rows.length - 1];
+  const v = VIEWS.find((x) => x.k === cat)!;
+  const status = isLive ? "live" : now.rep ? "month-end actual" : "modelled";
   return (
     <>
-      <section className="pl-panel" aria-label="Industry AUM">
+      <div className="as-tiles" role="group" aria-label="AUM category">
+        {VIEWS.map((x) => (
+          <button key={x.k} type="button" className="as-tile" aria-pressed={cat === x.k} data-on={cat === x.k ? "1" : undefined} onClick={() => setCat(x.k)}>
+            <span className="as-tile-k">{x.label}</span>
+            <span className="as-tile-v">₹{inr(now[x.k])} Cr</span>
+            <span className="as-tile-n">
+              {status} · {now.d}
+            </span>
+          </button>
+        ))}
+      </div>
+      <section className="pl-panel" aria-label={v.title}>
         <div className="pl-band">
-          Industry AUM <span className="pl-band-unit">₹ Cr · daily avg · total, equity, debt &amp; others</span>
+          {v.title} <span className="pl-band-unit">₹ Cr · daily avg</span>
           <label className="pl-band-toggle">
             <input type="checkbox" checked={hideWeekday} onChange={(e) => setHideWeekday(e.target.checked)} />
             Hide weekday tables
           </label>
         </div>
-        <div className="pl-row as-views">
-          {VIEWS.map((v) => (
-            <View key={v.k} aum={rows} basis={v.k} title={v.title} first={v.first} hideWeekday={hideWeekday} />
-          ))}
+        <div className="pl-row">
+          <View key={cat} aum={rows} basis={cat} title={v.title} first={v.first} hideWeekday={hideWeekday} />
         </div>
       </section>
       <p className="aa-note">
         Every figure is the average daily industry AUM over the window (sum of daily values ÷ trading days), data to {asOf}. Only month-end values are
-        actual; days in between are modelled. Total excludes liquid and overnight funds. Equity moves with NIFTY 500, with each month&apos;s unexplained gap
-        phased in evenly by trading day. Debt &amp; others = Total − Equity: hybrid, solution-oriented and other funds (which also move with NIFTY 500) plus
-        core debt, which grows at {(debtRate * 100).toFixed(1)}% a year by calendar day with its month-end gap (net flows) phased in the same way. Days after
-        the last month-end are provisional; the running year, quarter and month include today&apos;s live estimate in market hours.
+        actual; days in between are modelled. The tiles show the latest day ({isLive ? "live, NIFTY 500-linked" : status}). Equity, hybrid,
+        solution-oriented and others move with NIFTY 500, with each month&apos;s unexplained gap phased in evenly by trading day. Debt excludes liquid and
+        overnight funds and grows at {(debtRate * 100).toFixed(1)}% a year by calendar day, with its month-end gap (net flows) phased in the same way.
+        Total = equity + hybrid + solution + others + debt. Days after the last month-end are provisional.
       </p>
     </>
   );
