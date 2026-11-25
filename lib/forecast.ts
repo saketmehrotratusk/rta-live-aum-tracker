@@ -9,7 +9,22 @@ export interface Forecast {
   interestQ: { CAMS: number; KFINTECH: number }; // interest, ₹ Cr a quarter
   taxPct: { CAMS: number; KFINTECH: number }; // tax rate, %
   annual: Annual;
+  yieldPath: YieldPath;
 }
+
+/** Forward yield path from the Yields tab (per RTA). null = that input's default (trend / Sep-26 mix / Sep-26 level). */
+export interface YieldPathCo {
+  chg: (number | null)[]; // yield change % a year: equity, hybrid, debt, liquid, etf
+  mix: (number | null)[]; // % of AAUM, same order
+  naBase: number | null; // CAMS non-asset MF yield, bps
+  naChg: number | null; // % a year
+}
+export interface YieldPath {
+  use: boolean; // drive the Quarter / Annual Predictor MF yields from this path
+  CAMS: YieldPathCo;
+  KFINTECH: YieldPathCo;
+}
+const BLANK_YP: YieldPathCo = { chg: [null, null, null, null, null], mix: [null, null, null, null, null], naBase: null, naChg: null };
 
 // Annual predictor (FY28E–FY30E) assumptions.
 export const AUM_METHODS = ["nifty", "growth", "target"] as const;
@@ -57,6 +72,7 @@ export const DEFAULT_FORECAST: Forecast = {
       KFINTECH: { shareChgPp: 0.5, yieldChgY: -3.5, otherGrowthY: 12, opexGrowthY: 10, depGrowthY: 6 },
     },
   },
+  yieldPath: { use: true, CAMS: BLANK_YP, KFINTECH: BLANK_YP },
 };
 
 const n = (v: unknown, lo: number, hi: number) => (typeof v === "number" && Number.isFinite(v) && v >= lo && v <= hi ? v : null);
@@ -77,8 +93,30 @@ export function parseForecast(v: unknown): Forecast | null {
   const depY = opt(o.depY, DEFAULT_FORECAST.depY, 1e5), otherIncQ = opt(o.otherIncQ, DEFAULT_FORECAST.otherIncQ, 1e5);
   const interestQ = opt(o.interestQ, DEFAULT_FORECAST.interestQ, 1e5), taxPct = opt(o.taxPct, DEFAULT_FORECAST.taxPct, 60);
   const annual = o.annual === undefined ? DEFAULT_FORECAST.annual : parseAnnual(o.annual);
-  if (aumGrowth == null || yieldChgQ == null || !otherGrowthQ || !opexGrowthQ || !depY || !otherIncQ || !interestQ || !taxPct || !annual) return null;
-  return { aumGrowth, yieldChgQ, otherGrowthQ, opexGrowthQ, depY, otherIncQ, interestQ, taxPct, annual };
+  const yieldPath = o.yieldPath === undefined ? DEFAULT_FORECAST.yieldPath : parseYieldPath(o.yieldPath);
+  if (aumGrowth == null || yieldChgQ == null || !otherGrowthQ || !opexGrowthQ || !depY || !otherIncQ || !interestQ || !taxPct || !annual || !yieldPath) return null;
+  return { aumGrowth, yieldChgQ, otherGrowthQ, opexGrowthQ, depY, otherIncQ, interestQ, taxPct, annual, yieldPath };
+}
+
+function parseYieldPath(v: unknown): YieldPath | null {
+  if (!v || typeof v !== "object") return null;
+  const o = v as Record<string, unknown>;
+  const opt = (x: unknown, lo: number, hi: number) => (x === null ? null : n(x, lo, hi));
+  const list = (x: unknown, lo: number, hi: number) => {
+    if (!Array.isArray(x) || x.length !== 5) return null;
+    const out = x.map((y) => opt(y, lo, hi));
+    return out.some((y, i) => y === null && x[i] !== null) ? null : out;
+  };
+  const one = (x: unknown): YieldPathCo | null => {
+    const c = (x ?? {}) as Record<string, unknown>;
+    const chg = list(c.chg, -50, 50), mix = list(c.mix, 0, 100);
+    const naBase = opt(c.naBase ?? null, 0, 10), naChg = opt(c.naChg ?? null, -50, 50);
+    if (!chg || !mix || (c.naBase != null && naBase == null) || (c.naChg != null && naChg == null)) return null;
+    return { chg, mix, naBase, naChg };
+  };
+  const cams = one(o.CAMS), kfin = one(o.KFINTECH);
+  if (typeof o.use !== "boolean" || !cams || !kfin) return null;
+  return { use: o.use, CAMS: cams, KFINTECH: kfin };
 }
 
 function parseAnnual(v: unknown): Annual | null {

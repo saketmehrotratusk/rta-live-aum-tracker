@@ -5,6 +5,7 @@ import { ANNUAL_YEARS, type Forecast } from "./forecast";
 import { shareOf, type MarketShare } from "./marketShare";
 import { BELOW, KFIN_PL, mfRev, otherRev, QUARTERS, quarterAvg, quarterMonths, qShare, totalRev, type Quarter, type RtaKey } from "./quarterly";
 import { mean } from "./stats";
+import { yieldRatios } from "./yields";
 
 export const DAY = 86400000;
 const addMonths = (end: string, k: number) => {
@@ -65,7 +66,8 @@ export function quarterModel(all: Joined[], cur: RtaKey, fc: Forecast, marketSha
     const lastOpex = cur === "CAMS" ? lastQ.CAMS.opex : KFIN_PL[lastQ.end]?.opex;
     const opexQ = lastOpex ?? marketShare.opexQ[cur];
     const g = fc.aumGrowth / 100;
-    const yc = fc.yieldChgQ / 100;
+    // MF yield per quarter: from the Yields tab path when switched on (FY28E/FY27E spread evenly over 4 quarters), else the input
+    const yc = fc.yieldPath.use ? Math.pow(yieldRatios(cur, fc.yieldPath[cur])[1], 1 / 4) - 1 : fc.yieldChgQ / 100;
     const og = fc.otherGrowthQ[cur] / 100;
     const xg = fc.opexGrowthQ[cur] / 100;
     // Shares from the latest reported PAT / EPS; below-EBITDA lines from the inputs.
@@ -208,6 +210,7 @@ export function annualModel({
 }) {
   const a = fc.annual;
   const co = a.co[cur];
+  const ratios = yieldRatios(cur, fc.yieldPath[cur]); // [1, FY28/FY27, FY29/FY27, FY30/FY27] from the Yields tab
   const L = aumRows[aumRows.length - 1];
   const nNow = niftyNow;
   // the NIFTY-linked part and the debt part of today's AUM on the dashboard's basis
@@ -284,7 +287,7 @@ export function annualModel({
       const n = fy - 27;
       const aum = avgAum[k];
       const share = Math.max(0, fy27.share + (n * co.shareChgPp) / 100);
-      const yieldBps = y27 == null ? null : y27 * Math.pow(1 + co.yieldChgY / 100, n);
+      const yieldBps = y27 == null ? null : fc.yieldPath.use ? y27 * ratios[n] : y27 * Math.pow(1 + co.yieldChgY / 100, n);
       const mf = aum == null || yieldBps == null ? null : (aum * share * yieldBps) / 1e4;
       const other = fy27.other * Math.pow(1 + co.otherGrowthY / 100, n);
       const total = mf == null ? null : mf + other;

@@ -6,6 +6,7 @@
 // Bottom-up: each fund house's buckets assigned to its RTA (lib/amcRta.ts). Market share: industry buckets × the RTA's share
 // of industry AAUM (CAMS reported ÷ AMFI; KFintech = 100% − CAMS). Category yields: the user's yield sheet (bps of AAUM, annualised).
 import { QUARTERS, type RtaKey } from "./quarterly";
+import type { YieldPathCo } from "./forecast";
 import { RTA_SHARE } from "./rtaShare";
 
 export const BUCKETS = ["equity", "hybrid", "debt", "liquid", "etf"] as const;
@@ -117,3 +118,37 @@ export const mixPct = (m: Mix) => {
 /** Annualised change of a yield series between its first and last quarter (5 quarters = 1.25 years). */
 export const trendPct = (xs: number[]) => (Math.pow(xs[xs.length - 1] / xs[0], 1 / ((xs.length - 1) / 4)) - 1) * 100;
 
+
+export const FWD_YEARS = [27, 28, 29, 30]; // FY; yields read at mid-year (September): 0, 1, 2, 3 years after Sep-26
+
+/**
+ * Forward yields from the Sep-26 category yields and mix. Inputs left null take the defaults: equity and hybrid follow
+ * their Jun-25 → Sep-26 trend, the rest flat; mix = Sep-26 (average route); CAMS non-asset MF at its Sep-26 level and trend.
+ * The blended (CAMS asset-based / KFintech all-MF) line is scaled so FY27E equals the Sep-26 reported yield.
+ */
+export function forwardYields(c: RtaKey, yp?: YieldPathCo) {
+  const rows = yieldRows(c);
+  const last = rows[rows.length - 1];
+  const lastMix = mixPct(last.avg);
+  const defChg = (b: Bucket) => (b === "equity" || b === "hybrid" ? trendPct(rows.map((r) => r.yields[b])) : 0);
+  const chgOf = (b: Bucket) => yp?.chg[BUCKETS.indexOf(b)] ?? defChg(b);
+  const mixOf = (b: Bucket) => yp?.mix[BUCKETS.indexOf(b)] ?? lastMix[b];
+  const mixTot = BUCKETS.reduce((a, b) => a + mixOf(b), 0);
+  const naTrend = trendPct(rows.map((r) => r.yNonAsset ?? 0));
+  const naBase = yp?.naBase ?? last.yNonAsset ?? 0;
+  const naC = yp?.naChg ?? naTrend;
+  const calib = last.yReported / last.yImplied;
+  const years = FWD_YEARS.map((fy, t) => {
+    const y = Object.fromEntries(BUCKETS.map((b) => [b, last.yields[b] * Math.pow(1 + chgOf(b) / 100, t)])) as Record<Bucket, number>;
+    const blended = calib * BUCKETS.reduce((a, b) => a + (mixOf(b) / mixTot) * y[b], 0);
+    const nonAsset = c === "CAMS" ? naBase * Math.pow(1 + naC / 100, t) : 0;
+    return { fy, y, blended, nonAsset, total: blended + nonAsset };
+  });
+  return { rows, last, lastMix, defChg, chgOf, mixOf, mixTot, naTrend, naBase, naC, calib, years };
+}
+
+/** Blended yield (CAMS asset-based / KFintech all MF) relative to FY27E: [1, FY28/FY27, FY29/FY27, FY30/FY27]. */
+export function yieldRatios(c: RtaKey, yp?: YieldPathCo) {
+  const ys = forwardYields(c, yp).years;
+  return ys.map((y) => y.blended / ys[0].blended);
+}

@@ -1,7 +1,8 @@
 "use client";
 import { useMemo, useState } from "react";
 import type { RtaKey } from "@/lib/quarterly";
-import { BUCKETS, BUCKET_LABEL, YIELD_QUARTERS, mixPct, trendPct, yieldRows, type Bucket } from "@/lib/yields";
+import { BUCKETS, BUCKET_LABEL, FWD_YEARS, YIELD_QUARTERS, forwardYields, mixPct, trendPct, yieldRows } from "@/lib/yields";
+import { parseForecast, type SavedForecast, type YieldPath, type YieldPathCo } from "@/lib/forecast";
 import { Band, Chg } from "../ui";
 
 // Yields: (1) reported MF yields; (2) category yields mapped to category AUM, bottom-up (AMC by AMC) and by market share,
@@ -16,7 +17,6 @@ const num = (s: string) => {
   const n = Number(t);
   return Number.isFinite(n) ? n : null;
 };
-const FWD_YEARS = [27, 28, 29, 30]; // FY; yields read at mid-year (September), i.e. 0, 1, 2, 3 years after Sep-26
 
 function Reported() {
   const cams = useMemo(() => yieldRows("CAMS"), []);
@@ -68,32 +68,53 @@ function Reported() {
   );
 }
 
-export default function Yields({ company: c }: { company: RtaKey }) {
+export default function Yields({ company: c, forecast, onSaved }: { company: RtaKey; forecast: SavedForecast; onSaved: (f: SavedForecast) => void }) {
   const rows = useMemo(() => yieldRows(c), [c]);
   const last = rows[rows.length - 1];
-  const lastMix = mixPct(last.avg);
 
-  // forward inputs (not saved): yield change % a year by bucket, mix %, CAMS non-asset yield
-  const defChg = (b: Bucket) => (b === "equity" || b === "hybrid" ? trendPct(rows.map((r) => r.yields[b])) : 0);
-  const [chg, setChg] = useState<Record<string, string>>({});
-  const [mix, setMix] = useState<Record<string, string>>({});
-  const [na, setNa] = useState<string>("");
-  const [naChg, setNaChg] = useState<string>("");
-  const key = (b: string) => `${c}:${b}`;
-  const chgOf = (b: Bucket) => num(chg[key(b)] ?? "") ?? defChg(b);
-  const mixOf = (b: Bucket) => num(mix[key(b)] ?? "") ?? lastMix[b];
-  const mixTot = BUCKETS.reduce((a, b) => a + mixOf(b), 0);
-  const naBase = num(na) ?? last.yNonAsset ?? 0;
-  const naTrend = trendPct(rows.map((r) => r.yNonAsset ?? 0));
-  const naC = num(naChg) ?? naTrend;
-  // calibrate: the Sep-26 category yields × the Sep-26 mix reproduce the Sep-26 reported yield exactly
-  const calib = last.yReported / last.yImplied;
-  const fwd = FWD_YEARS.map((fy, t) => {
-    const y = Object.fromEntries(BUCKETS.map((b) => [b, last.yields[b] * Math.pow(1 + chgOf(b) / 100, t)])) as Record<Bucket, number>;
-    const blended = calib * BUCKETS.reduce((a, b) => a + (mixOf(b) / mixTot) * y[b], 0);
-    const nonAsset = c === "CAMS" ? naBase * Math.pow(1 + naC / 100, t) : 0;
-    return { fy, y, blended, total: blended + nonAsset, nonAsset };
-  });
+  // forward inputs: saved for everyone with the predictor assumptions (forecast.yieldPath); blank = default
+  const [yp, setYp] = useState<YieldPath>(forecast.yieldPath);
+  const [text, setText] = useState<Record<string, string>>({});
+  const [saving, setSaving] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+  const cur: YieldPathCo = yp[c];
+  const F = useMemo(() => forwardYields(c, cur), [c, cur]);
+  const { defChg, lastMix: lm, naTrend, calib, mixTot } = F;
+  const fwd = F.years;
+  const setCo = (f: (x: YieldPathCo) => YieldPathCo) => setYp((p) => ({ ...p, [c]: f(p[c]) }));
+  const field = (id: string, val: number | null, apply: (v: number | null) => void, placeholder: string, label: string) => (
+    <input
+      className="vm-in"
+      style={{ width: "4.5rem", textAlign: "right" }}
+      inputMode="decimal"
+      aria-label={label}
+      placeholder={placeholder}
+      value={text[`${c}:${id}`] ?? (val == null ? "" : String(val))}
+      onChange={(e) => {
+        setText((t) => ({ ...t, [`${c}:${id}`]: e.target.value }));
+        const v = num(e.target.value);
+        if (e.target.value.trim() === "" || v != null) apply(v);
+      }}
+    />
+  );
+  const dirty = JSON.stringify(yp) !== JSON.stringify(forecast.yieldPath);
+  const save = async () => {
+    const body = parseForecast({ ...forecast, yieldPath: yp });
+    if (!body) return setMsg("Check the inputs");
+    setSaving(true);
+    setMsg(null);
+    try {
+      const r = await fetch("/api/forecast", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.error ?? "Save failed");
+      onSaved(j as SavedForecast);
+      setMsg("Saved for everyone");
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : String(e));
+    } finally {
+      setSaving(false);
+    }
+  };
   const baseTotal = last.yReported + (last.yNonAsset ?? 0);
 
   return (
@@ -257,7 +278,17 @@ export default function Yields({ company: c }: { company: RtaKey }) {
       </section>
 
       <section className="pl-panel" aria-label={`${NAME[c]} forward yield view`}>
-        <Band title={`${NAME[c]} · forward yield view`} unit="bps · from Sep-26 category yields · edit the inputs (not saved)" />
+        <Band title={`${NAME[c]} · forward yield view`} unit="bps · from Sep-26 category yields · blank = default">
+          <span className="vm-savebar">
+            <label style={{ display: "inline-flex", alignItems: "center", gap: 6, marginRight: 10 }}>
+              <input type="checkbox" checked={yp.use} onChange={(e) => setYp((p) => ({ ...p, use: e.target.checked }))} /> Use in predictors
+            </label>
+            <button type="button" className="aa-btn" disabled={!dirty || saving} onClick={save}>
+              {saving ? "Saving..." : "Save"}
+            </button>
+            <span className="vm-savenote">{msg ?? (dirty ? "Unsaved changes" : forecast.yieldPath.use ? "Feeding the predictors" : "Not used by the predictors")}</span>
+          </span>
+        </Band>
         <div className="ms-wrap" style={{ paddingTop: 10 }}>
           <table className="ms-t">
             <thead>
@@ -274,31 +305,15 @@ export default function Yields({ company: c }: { company: RtaKey }) {
               </tr>
             </thead>
             <tbody>
-              {BUCKETS.map((b) => (
+              {BUCKETS.map((b, i) => (
                 <tr key={b}>
                   <th scope="row">{BUCKET_LABEL[b]}</th>
                   <td>{b2(last.yields[b])}</td>
                   <td className="vs-in">
-                    <input
-                      className="vm-in"
-                      style={{ width: "4.5rem", textAlign: "right" }}
-                      inputMode="decimal"
-                      aria-label={`${BUCKET_LABEL[b]} yield change % a year`}
-                      placeholder={defChg(b).toFixed(1)}
-                      value={chg[key(b)] ?? ""}
-                      onChange={(e) => setChg((s) => ({ ...s, [key(b)]: e.target.value }))}
-                    />
+                    {field(`chg${i}`, cur.chg[i], (v) => setCo((x) => ({ ...x, chg: x.chg.map((y, j) => (j === i ? v : y)) })), defChg(b).toFixed(1), `${BUCKET_LABEL[b]} yield change % a year`)}
                   </td>
                   <td className="vs-in">
-                    <input
-                      className="vm-in"
-                      style={{ width: "4.5rem", textAlign: "right" }}
-                      inputMode="decimal"
-                      aria-label={`${BUCKET_LABEL[b]} mix %`}
-                      placeholder={lastMix[b].toFixed(1)}
-                      value={mix[key(b)] ?? ""}
-                      onChange={(e) => setMix((s) => ({ ...s, [key(b)]: e.target.value }))}
-                    />
+                    {field(`mix${i}`, cur.mix[i], (v) => setCo((x) => ({ ...x, mix: x.mix.map((y, j) => (j === i ? v : y)) })), lm[b].toFixed(1), `${BUCKET_LABEL[b]} mix %`)}
                   </td>
                   {fwd.map((f) => (
                     <td key={f.fy}>{b2(f.y[b])}</td>
@@ -318,28 +333,8 @@ export default function Yields({ company: c }: { company: RtaKey }) {
                 <>
                   <tr>
                     <th scope="row">Non-asset MF</th>
-                    <td className="vs-in">
-                      <input
-                        className="vm-in"
-                        style={{ width: "4.5rem", textAlign: "right" }}
-                        inputMode="decimal"
-                        aria-label="Non-asset MF yield, bps"
-                        placeholder={b2(last.yNonAsset)}
-                        value={na}
-                        onChange={(e) => setNa(e.target.value)}
-                      />
-                    </td>
-                    <td className="vs-in">
-                      <input
-                        className="vm-in"
-                        style={{ width: "4.5rem", textAlign: "right" }}
-                        inputMode="decimal"
-                        aria-label="Non-asset MF yield change % a year"
-                        placeholder={naTrend.toFixed(1)}
-                        value={naChg}
-                        onChange={(e) => setNaChg(e.target.value)}
-                      />
-                    </td>
+                    <td className="vs-in">{field("na", cur.naBase, (v) => setCo((x) => ({ ...x, naBase: v })), b2(last.yNonAsset), "Non-asset MF yield, bps")}</td>
+                    <td className="vs-in">{field("nac", cur.naChg, (v) => setCo((x) => ({ ...x, naChg: v })), naTrend.toFixed(1), "Non-asset MF yield change % a year")}</td>
                     <td />
                     {fwd.map((f) => (
                       <td key={f.fy}>{b2(f.nonAsset)}</td>
@@ -382,7 +377,12 @@ export default function Yields({ company: c }: { company: RtaKey }) {
               share lifts the blended yield because equity carries the highest yield. The blended line is scaled by {calib.toFixed(3)} so that the Sep-26
               mix and yields give exactly the Sep-26 reported {b2(last.yReported)} bps.
             </li>
-            <li>Next step: feed the chosen path into the Quarter / Annual Predictor as the yield assumption.</li>
+            <li>
+              With <b>Use in predictors</b> on (and saved), the Quarter Predictor&apos;s Q3 / Q4 FY27 MF yield moves by the FY27E → FY28E change spread over four
+              quarters ({((Math.pow(fwd[1].blended / fwd[0].blended, 1 / 4) - 1) * 100).toFixed(2)}% a quarter), and the Annual Predictor&apos;s FY28E–FY30E MF
+              yield is its FY27E yield × this path ({fwd.slice(1).map((f) => `${((f.blended / fwd[0].blended - 1) * 100).toFixed(1)}%`).join(", ")} vs FY27E). The
+              predictors keep their own AUM base, so only the % changes carry over. Saved for everyone with the predictor assumptions.
+            </li>
           </ol>
         </div>
       </section>

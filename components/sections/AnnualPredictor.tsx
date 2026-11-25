@@ -89,7 +89,7 @@ export default function AnnualPredictor({
 
   const coInputs: [keyof AnnualCo, string][] = [
     ["shareChgPp", "Market share change (pp a year)"],
-    ["yieldChgY", "MF yield change (% a year)"],
+    ...(fc.yieldPath.use ? [] : ([["yieldChgY", "MF yield change (% a year)"]] as [keyof AnnualCo, string][])),
     ["otherGrowthY", "Other revenue growth (% a year)"],
     ["opexGrowthY", "Opex growth (% a year)"],
     ...(below ? ([["depGrowthY", "Depreciation growth (% a year)"]] as [keyof AnnualCo, string][]) : []),
@@ -219,6 +219,7 @@ export default function AnnualPredictor({
           </>
         )}
         {a.method === "growth" && <>Year-average AUM = {fy27.label}&apos;s average × (1 + growth) per year. </>}
+        {fc.yieldPath.use && <>MF yield FY28E–FY30E = {fy27.label} yield × the forward yield path from the Yields tab (category yields and mix). </>}
         {a.method === "target" && (
           <>
             End-March AUM as typed (blank = +{TARGET_AUTO * 100}% a year from the Q4 FY27E average, ₹{inr(q4Aum)} Cr), on the dashboard&apos;s {basisUnit} basis.{" "}

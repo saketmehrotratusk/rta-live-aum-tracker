@@ -1,4 +1,5 @@
 "use client";
+import { yieldRatios } from "@/lib/yields";
 import { useMemo, useState, type ReactNode } from "react";
 import type { AumRow, Basis, Joined } from "@/lib/data";
 import { parseForecast, type AumMethod, type Forecast, type SavedForecast } from "@/lib/forecast";
@@ -119,7 +120,7 @@ export default function QuarterPredictor({
     : null;
   const inputs: [string, string, number, (n: number) => Forecast][] = [
     ["aum", "Industry AUM growth from today (% p.a.)", fc.aumGrowth, (n) => ({ ...fc, aumGrowth: n })],
-    ["yc", "MF yield change per quarter (%)", fc.yieldChgQ, (n) => ({ ...fc, yieldChgQ: n })],
+    ...(fc.yieldPath.use ? [] : ([["yc", "MF yield change per quarter (%)", fc.yieldChgQ, (n: number) => ({ ...fc, yieldChgQ: n })]] as [string, string, number, (n: number) => Forecast][])),
     [`og${cur}`, `${name} other revenue growth per quarter (%)`, fc.otherGrowthQ[cur], (n) => ({ ...fc, otherGrowthQ: { ...fc.otherGrowthQ, [cur]: n } })],
     [`xg${cur}`, `${name} opex growth Q3 → Q4 (%)`, fc.opexGrowthQ[cur], (n) => ({ ...fc, opexGrowthQ: { ...fc.opexGrowthQ, [cur]: n } })],
     ...(true
@@ -169,7 +170,10 @@ export default function QuarterPredictor({
         <p className="aa-note" style={{ padding: "0 12px 8px" }}>
           <b>{q3.col.label.replace("E", "")} so far:</b> {q3.actualN} sessions to {fmtShort(model.lastRow.d)}, average industry {basisUnit} ₹{inr(q3.actualAvg)} Cr;{" "}
           {q3.futureN} more sessions projected from today&apos;s ₹{inr(model.lastRow.aum)} Cr at {fc.aumGrowth}% a year. Starting MF yield = {lastQ.q} actual{" "}
-          {lastYield?.toFixed(2) ?? "—"} bps, then {fc.yieldChgQ}% a quarter.
+          {lastYield?.toFixed(2) ?? "—"} bps, then{" "}
+          {fc.yieldPath.use
+            ? `${((Math.pow(yieldRatios(cur, fc.yieldPath[cur])[1], 1 / 4) - 1) * 100).toFixed(2)}% a quarter (forward yield path, Yields tab).`
+            : `${fc.yieldChgQ}% a quarter.`}
         </p>
         <div className="ms-wrap">
           <table className="ms-t">
