@@ -519,26 +519,33 @@ export default function Valuation({
           <table className="ms-t ss-t">
             <thead>
               <tr>
-                <th scope="col">Broker</th>
-                {TARGET_YEARS.map((y) => (
-                  <th key={`r${y}`} scope="col">
-                    Revenue FY{y}E
-                  </th>
-                ))}
-                {TARGET_YEARS.map((y) => (
-                  <th key={`p${y}`} scope="col">
-                    PAT FY{y}E
-                  </th>
-                ))}
-                {TARGET_YEARS.map((y) => (
-                  <th key={`e${y}`} scope="col">
-                    EPS FY{y}E (₹)
-                  </th>
-                ))}
-                <th scope="col">Target price</th>
-                <th scope="col">
+                <th scope="col" rowSpan={2}>
+                  Broker
+                </th>
+                <th scope="colgroup" colSpan={TARGET_YEARS.length} className="ss-grp">
+                  Revenue (₹ Cr)
+                </th>
+                <th scope="colgroup" colSpan={TARGET_YEARS.length} className="ss-grp">
+                  PAT (₹ Cr)
+                </th>
+                <th scope="colgroup" colSpan={TARGET_YEARS.length} className="ss-grp">
+                  EPS (₹)
+                </th>
+                <th scope="col" rowSpan={2}>
+                  Target price (₹)
+                </th>
+                <th scope="col" rowSpan={2}>
                   <span className="sr-only">Remove</span>
                 </th>
+              </tr>
+              <tr>
+                {["r", "p", "e"].map((k) =>
+                  TARGET_YEARS.map((y, j) => (
+                    <th key={`${k}${y}`} scope="col" className={j === 0 ? "ss-first" : undefined}>
+                      FY{y}E
+                    </th>
+                  )),
+                )}
               </tr>
             </thead>
             <tbody>
