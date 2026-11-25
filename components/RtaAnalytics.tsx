@@ -292,7 +292,7 @@ export default function RtaAnalytics({
         <h2 className="aa-title">{TITLES[section]}</h2>
         <div className="aa-body">
           <div className="pl-ledger">
-            <div className="pl-tabs" role="tablist" aria-label="RTA">
+            <div className="pl-tabs" role="tablist" aria-label="RTA" hidden={section === "summary"}>
               {datasets.map((d) => {
                 const key = d.company.key as CompanyKey;
                 const on = key === company && !showConsol;
@@ -346,7 +346,7 @@ export default function RtaAnalytics({
               />
             )}
 
-            {section === "summary" && <AumSummary aum={ds.aum} basis={basis} asOf={ds.asOf} debtRate={ds.debtRate} company={company} />}
+            {section === "summary" && <AumSummary aum={ds.aum} basis={basis} asOf={ds.asOf} debtRate={ds.debtRate} />}
             {section === "ratio" && fit && <Ratio fit={fit} s={s} ticker={ds.company.ticker} basisUnit={BASIS_UNIT[basis]} priceNote={priceNote} />}
             {section === "regression" && fit && <Regression fit={fit} s={s} ticker={ds.company.ticker} modelledN={modelledN} priceNote={priceNote} />}
             {section === "predictor" && <Predictor all={all} s={s} basisUnit={BASIS_UNIT[basis]} company={company} marketShare={msSaved} onShareSaved={setMsSaved} />}

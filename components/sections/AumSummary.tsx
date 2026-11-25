@@ -4,8 +4,6 @@ import type { AumRow, Basis } from "@/lib/data";
 import { BASIS_TITLE, BASIS_UNIT } from "@/lib/data";
 import { dow, fq, fy, inr, mean, monthFull, parseD } from "@/lib/stats";
 import { Chg } from "../ui";
-import { rtaShareFor } from "@/lib/rtaShare";
-import type { RtaKey } from "@/lib/quarterly";
 
 type Bucket = { key: string; label: string; vals: number[] };
 
@@ -61,43 +59,24 @@ function useRows(initial: string[]) {
   return [rows, (i: number, v: string) => setRows((r) => r.map((x, j) => (j === i ? v : x)))] as const;
 }
 
-export default function AumSummary({
-  aum: industry,
-  basis,
-  asOf,
-  debtRate,
-  company,
-}: {
-  aum: AumRow[];
-  basis: Basis;
-  asOf: string;
-  debtRate: number;
-  company: RtaKey;
-}) {
-  // The RTA's own AUM: industry AUM × its share for that fiscal quarter (KFintech = industry − CAMS).
-  const aum = useMemo(
-    () =>
-      industry.map((r) => {
-        const q = `${fy(r.d)}-Q${fq(r.d)}`;
-        const st = rtaShareFor(company, q, false), se = rtaShareFor(company, q, true);
-        return { ...r, tot: r.tot * st, ehs: r.ehs * se, eq: r.eq * se };
-      }),
-    [industry, company],
-  );
+export default function AumSummary({ aum, basis, asOf, debtRate }: { aum: AumRow[]; basis: Basis; asOf: string; debtRate: number }) {
   const [hideWeekday, setHideWeekday] = useState(true);
 
-  const years = useMemo(() => bucketize(aum, basis, (d) => [String(fy(d)), `FY ${fy(d)}`]), [aum, basis]);
+  // The period holding the latest day is still running (and live today in market hours): label it so.
+  const lastD = aum[aum.length - 1].d;
+  const tagLive = (b: Bucket[], key: string, tag: string) => b.map((x) => (x.key === key ? { ...x, label: `${x.label} ${tag}` } : x));
+  const years = useMemo(() => tagLive(bucketize(aum, basis, (d) => [String(fy(d)), `FY ${fy(d)}`]), String(fy(lastD)), "YTD live"), [aum, basis, lastD]);
   const quarters = useMemo(
-    () => bucketize(aum, basis, (d) => [`${fy(d)}-Q${fq(d)}`, `Q${fq(d)} FY ${fy(d)}`]),
-    [aum, basis],
+    () => tagLive(bucketize(aum, basis, (d) => [`${fy(d)}-Q${fq(d)}`, `Q${fq(d)} FY ${fy(d)}`]), `${fy(lastD)}-Q${fq(lastD)}`, "live"),
+    [aum, basis, lastD],
   );
   const months = useMemo(
     () =>
       bucketize(aum, basis, (d) => {
         const x = parseD(d);
         return [d.slice(0, 7), `FY ${fy(d)} ${monthFull(x.getUTCMonth())}`];
-      }),
-    [aum, basis],
+      }).map((b) => (b.key === lastD.slice(0, 7) ? { ...b, label: `${b.label} MTD live` } : b)),
+    [aum, basis, lastD],
   );
 
   const [yRows, setY] = useRows([years[0]?.key, years[1]?.key].filter(Boolean) as string[]);
@@ -145,14 +124,13 @@ export default function AumSummary({
   });
   const DOW = ["", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday"];
 
-  const rtaName = company === "CAMS" ? "CAMS" : "KFintech";
-  const title = BASIS_TITLE[basis].replace("Industry", rtaName);
+  const title = BASIS_TITLE[basis];
 
   return (
     <>
       <section className="pl-panel" aria-label={title}>
         <div className="pl-band">
-          {title} <span className="pl-band-unit">₹ Cr · daily avg · industry × {rtaName} share{company === "KFINTECH" ? " (100% − CAMS)" : ""}</span>
+          {title} <span className="pl-band-unit">₹ Cr · daily avg · {BASIS_UNIT[basis]}</span>
           <label className="pl-band-toggle">
             <input type="checkbox" checked={hideWeekday} onChange={(e) => setHideWeekday(e.target.checked)} />
             Hide weekday tables
@@ -302,9 +280,7 @@ export default function AumSummary({
         </div>
       </section>
       <p className="aa-note">
-        {rtaName}&apos;s AUM = daily industry {BASIS_UNIT[basis]} × {rtaName}&apos;s market share for that quarter (Market Share tab: CAMS MF AAUM ÷ AMFI
-        industry AAUM{company === "KFINTECH" ? "; KFintech = 100% − CAMS" : ""}{basis === "tot" ? "" : "; equity bases use the share of the two RTAs' equity AAUM"}).
-        Quarters after the latest reported one ({"Q2 FY27"}) use its share. Every figure is the average daily {rtaName} {BASIS_UNIT[basis]} over the window (sum of daily values ÷ trading days), data to {asOf}. Only
+        Every figure is the average daily industry {BASIS_UNIT[basis]} over the window (sum of daily values ÷ trading days), data to {asOf}. Only
         month-end values are actual; days in between are modelled.{" "}
         {basis === "tot"
           ? `Equity, hybrid, solution-oriented and others move with NIFTY 500, with each month's unexplained gap phased in evenly by trading day; debt (excl. liquid and overnight) grows at ${(debtRate * 100).toFixed(1)}% a year by calendar day, with its month-end gap (net flows) phased in the same way. `
