@@ -265,7 +265,7 @@ export default function RtaAnalytics({
             {isLive ? <span className="aa-live">LIVE</span> : <span className="aa-chip-note">LAST CLOSE</span>}
           </span>
           <span className="aa-aumctl">
-          <span className="aa-chip" role="group" aria-label="AUM basis" style={{ gap: 4, padding: "3px 4px" }} hidden={section === "summary"}>
+          <span className="aa-chip" role="group" aria-label="AUM basis" style={{ gap: 4, padding: "3px 4px" }} hidden={section === "summary" || showFitBar}>
             {BASES.map((b) => (
               <button
                 key={b}
@@ -337,6 +337,7 @@ export default function RtaAnalytics({
 
             {showFitBar && (
               <FitBar
+                aum={{ value: basis, set: (v) => setBasis(v as Basis), options: BASES.map((b) => ({ v: b, l: BASIS_LABEL[b] })) }}
                 s={s}
                 set={setFit}
                 showAumOnly={section === "ratio"}

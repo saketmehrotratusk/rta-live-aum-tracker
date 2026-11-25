@@ -83,7 +83,9 @@ export function FitBar({
   savedNote,
   onSave,
   dirty,
+  aum,
 }: {
+  aum?: { value: string; set: (v: string) => void; options: { v: string; l: string }[] };
   s: FitSettings;
   set: (p: Partial<FitSettings>) => void;
   showAumOnly: boolean;
@@ -93,6 +95,12 @@ export function FitBar({
 }) {
   return (
     <div className="aa-fitbar" role="toolbar" aria-label="Ratio and Regression settings" style={{ top: 57 }}>
+      {aum && (
+        <span className="flex items-center gap-1.5 text-xs text-muted-foreground" title="Industry AUM the price is fitted against. Also drives the AUM Predictor, Quarter Predictor and Valuation Model.">
+          AUM
+          <Toggle label="AUM basis" value={aum.value} onChange={aum.set} options={aum.options} />
+        </span>
+      )}
       <RangeButtons value={s.range} onChange={(range) => set({ range })} />
       <label htmlFor="aa-fit-ma" className="flex items-center gap-1.5 text-xs text-muted-foreground">
         Moving avg (days)
