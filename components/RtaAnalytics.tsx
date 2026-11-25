@@ -14,6 +14,7 @@ import QuarterPredictor from "./sections/QuarterPredictor";
 import AmcMapping from "./sections/AmcMapping";
 import Notes from "./sections/Notes";
 import MarketShare from "./sections/MarketShare";
+import MarketShareConsolidated from "./sections/MarketShareConsolidated";
 import type { AmcAaum, AmcAumRow } from "@/lib/load";
 import Ratio from "./sections/Ratio";
 import Regression from "./sections/Regression";
@@ -147,6 +148,8 @@ export default function RtaAnalytics({
   const [valSavedAll, setValSavedAll] = useState<Record<string, SavedValuation>>(valuations);
   const [valCfgAll, setValCfgAll] = useState<Record<string, ValuationConfig>>(valuations);
   const [msSaved, setMsSaved] = useState<SavedMarketShare>(marketShare);
+  const [consol, setConsol] = useState(false); // Market Share only: CAMS + KFintech side by side
+  const showConsol = consol && section === "share";
   const [fcSaved, setFcSaved] = useState<SavedForecast>(forecast);
   const valSaved = valSavedAll[company];
   const valCfg = valCfgAll[company];
@@ -292,7 +295,7 @@ export default function RtaAnalytics({
             <div className="pl-tabs" role="tablist" aria-label="RTA">
               {datasets.map((d) => {
                 const key = d.company.key as CompanyKey;
-                const on = key === company;
+                const on = key === company && !showConsol;
                 const t = on ? { last: last.c, chg: dayChg } : tabQuote(d, live);
                 return (
                   <button
@@ -303,7 +306,10 @@ export default function RtaAnalytics({
                     tabIndex={on ? 0 : -1}
                     title={d.company.name}
                     className={`pl-tab${on ? " is-active" : ""}`}
-                    onClick={() => setCompany(key)}
+                    onClick={() => {
+                      setConsol(false);
+                      setCompany(key);
+                    }}
                   >
                     {d.company.ticker}
                     <span className="pl-tab-px">
@@ -313,6 +319,20 @@ export default function RtaAnalytics({
                   </button>
                 );
               })}
+              {section === "share" && (
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={showConsol}
+                  tabIndex={showConsol ? 0 : -1}
+                  title="CAMS and KFintech side by side"
+                  className={`pl-tab${showConsol ? " is-active" : ""}`}
+                  onClick={() => setConsol(true)}
+                >
+                  Consolidated
+                  <span className="pl-tab-px">CAMS + KFin</span>
+                </button>
+              )}
             </div>
 
             {showFitBar && (
@@ -334,7 +354,8 @@ export default function RtaAnalytics({
               <QuarterPredictor all={all} aumRows={ds.aum} niftyNow={niftyNow} basis={basis} basisUnit={BASIS_UNIT[basis]} company={company} marketShare={msSaved} forecast={fcSaved} onSaved={setFcSaved} />
             )}
             {section === "notes" && <Notes />}
-            {section === "share" && <MarketShare company={company} camsShare={msSaved.camsShare} />}
+            {section === "share" &&
+              (showConsol ? <MarketShareConsolidated camsShare={msSaved.camsShare} /> : <MarketShare company={company} camsShare={msSaved.camsShare} />)}
             {section === "amcs" && <AmcMapping amc={amc} aaum={aaum} company={company} totalAumNow={ds.aum[ds.aum.length - 1].tot} camsShare={msSaved.camsShare} />}
             {section === "valuation" && (
               <Valuation
