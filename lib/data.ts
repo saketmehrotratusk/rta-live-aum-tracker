@@ -4,7 +4,7 @@
  * eq  = equity only (NIFTY 500 method)
  */
 export type Basis = "tot" | "ehs" | "eq";
-export const BASES: Basis[] = ["tot", "ehs", "eq"];
+export const BASES: Basis[] = ["tot", "eq"]; // toggle choices (Eq + Hybrid + Sol stays in the data and AUM Summary)
 
 export interface PriceRow {
   d: string;
