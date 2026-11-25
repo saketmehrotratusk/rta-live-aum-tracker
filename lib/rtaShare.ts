@@ -71,3 +71,83 @@ export function rtaShareFor(company: RtaKey, qKey: string, equity: boolean): num
   const cams = equity ? s.eq : s.tot;
   return company === "CAMS" ? cams : 1 - cams;
 }
+
+/** A quarter's AAUM and shares in ₹ lakh Cr (reported, or the live quarter-to-date estimate). */
+export interface ShareP {
+  key: string;
+  label: string;
+  ind: number;
+  cams: number;
+  kfin: number;
+  share: number; // CAMS %
+  bu?: number; // CAMS bottom-up %
+  eqShare?: number; // CAMS % of the two RTAs' equity AAUM
+  live?: boolean;
+}
+
+export interface LiveQuarter {
+  p: ShareP;
+  asOf: string;
+  days: number; // trading days in the quarter so far
+  g: number; // dashboard total AUM: quarter-to-date daily average ÷ last reported quarter's daily average
+}
+
+/**
+ * Live estimate of the current quarter's AAUM from the dashboard's daily industry total AUM (live today in market hours),
+ * the same series AUM Summary uses. Industry and each RTA = last reported AAUM × (quarter-to-date average ÷ last reported
+ * quarter's average); shares stay at the last reported quarter's (they can't be observed live). KFintech = industry − CAMS.
+ */
+export function liveQuarter(aum: { d: string; tot: number }[]): LiveQuarter | null {
+  if (!aum.length) return null;
+  const fyq = (d: string) => {
+    const y = Number(d.slice(0, 4)), m = Number(d.slice(5, 7)) - 1;
+    return { fy: m >= 3 ? y + 1 : y, q: Math.floor(((m + 9) % 12) / 3) + 1 };
+  };
+  const base = RTA_SHARE[RTA_SHARE.length - 1];
+  const bFy = 2000 + Number(base.q.slice(4)), bQ = Number(base.q[1]);
+  const nFy = bQ === 4 ? bFy + 1 : bFy, nQ = bQ === 4 ? 1 : bQ + 1;
+  const asOf = aum[aum.length - 1].d;
+  const cur = fyq(asOf);
+  if (cur.fy !== nFy || cur.q !== nQ) return null; // only the quarter right after the last reported one
+  const inQ = (fy: number, q: number) => aum.filter((r) => { const x = fyq(r.d); return x.fy === fy && x.q === q; });
+  const b = inQ(bFy, bQ), c = inQ(nFy, nQ);
+  if (b.length < 40 || !c.length) return null;
+  const avg = (rs: typeof aum) => rs.reduce((a, r) => a + r.tot, 0) / rs.length;
+  const g = avg(c) / avg(b);
+  const ind = (base.industryCr / 1e5) * g, cams = base.reported.CAMS * g;
+  const ce = base.reported.CAMS * base.equityPct.CAMS, ke = base.reported.KFINTECH * base.equityPct.KFINTECH;
+  const yy = String(nFy % 100).padStart(2, "0");
+  return {
+    p: { key: `Q${nQ}FY${yy}`, label: `Q${nQ} FY ${yy} live`, ind, cams, kfin: ind - cams, share: (cams / ind) * 100, eqShare: (ce / (ce + ke)) * 100, live: true },
+    asOf,
+    days: c.length,
+    g,
+  };
+}
+
+/** Reported quarters (+ the live one) and financial-year averages, as ShareP rows (oldest first). */
+export function sharePeriods(live: LiveQuarter | null): { qtrs: ShareP[]; fys: ShareP[] } {
+  const qtrs: ShareP[] = RTA_SHARE.map((r) => {
+    const ind = r.industryCr / 1e5, cams = r.reported.CAMS;
+    const ce = cams * (r.equityPct.CAMS / 100), ke = r.reported.KFINTECH * (r.equityPct.KFINTECH / 100);
+    return {
+      key: r.q,
+      label: `${r.q.slice(0, 2)} FY ${r.q.slice(4)}`,
+      ind,
+      cams,
+      kfin: ind - cams,
+      share: (cams / ind) * 100,
+      bu: (r.bottomUpCr.CAMS / r.industryCr) * 100,
+      eqShare: (ce / (ce + ke)) * 100,
+    };
+  });
+  if (live) qtrs.push(live.p);
+  const by = new Map<string, ShareP[]>();
+  for (const q of qtrs) by.set(q.key.slice(4), [...(by.get(q.key.slice(4)) ?? []), q]);
+  const fys = [...by.entries()].map(([fy, qs]) => {
+    const m = (k: "ind" | "cams") => qs.reduce((a, q) => a + q[k], 0) / qs.length;
+    const ind = m("ind"), cams = m("cams"), hasLive = qs.some((q) => q.live);
+    return { key: fy, label: `FY ${fy}${qs.length < 4 ? ` YTD${hasLive ? " live" : ""}` : ""}`, ind, cams, kfin: ind - cams, share: (cams / ind) * 100, live: hasLive };
+  });
+  return { qtrs, fys };
+}

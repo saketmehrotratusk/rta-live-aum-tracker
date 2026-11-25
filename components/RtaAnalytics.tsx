@@ -355,7 +355,7 @@ export default function RtaAnalytics({
             )}
             {section === "notes" && <Notes />}
             {section === "share" &&
-              (showConsol ? <MarketShareConsolidated camsShare={msSaved.camsShare} /> : <MarketShare company={company} camsShare={msSaved.camsShare} />)}
+              (showConsol ? <MarketShareConsolidated camsShare={msSaved.camsShare} aum={ds.aum} /> : <MarketShare company={company} camsShare={msSaved.camsShare} aum={ds.aum} />)}
             {section === "amcs" && <AmcMapping amc={amc} aaum={aaum} company={company} totalAumNow={ds.aum[ds.aum.length - 1].tot} camsShare={msSaved.camsShare} />}
             {section === "valuation" && (
               <Valuation

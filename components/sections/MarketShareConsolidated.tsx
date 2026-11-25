@@ -1,6 +1,6 @@
 "use client";
-import { useState } from "react";
-import { AMFI_AAUM_API, MOSL_QUOTES, RTA_SHARE } from "@/lib/rtaShare";
+import { useMemo, useState } from "react";
+import { AMFI_AAUM_API, MOSL_QUOTES, RTA_SHARE, liveQuarter, sharePeriods, type ShareP } from "@/lib/rtaShare";
 import { Band, Chg, Kv } from "../ui";
 
 // RTA MF AUM market share. CAMS share = CAMS MF AAUM (MOFSL) ÷ AMFI industry AAUM; KFintech = 100% − CAMS,
@@ -11,44 +11,7 @@ const p1 = (v: number) => `${v.toFixed(1)}%`;
 const pp = (v: number) => `${v >= 0 ? "+" : "−"}${Math.abs(v).toFixed(1)} pp`;
 const lc = (v: number) => v.toFixed(2);
 
-interface P {
-  key: string;
-  label: string;
-  ind: number; // ₹ lakh Cr
-  cams: number;
-  kfin: number;
-  share: number; // CAMS %
-  bu?: number; // CAMS bottom-up %
-  eqShare?: number; // CAMS % of the two RTAs' equity AAUM
-}
-
-const QTRS: P[] = RTA_SHARE.map((r) => {
-  const ind = r.industryCr / LAKH, cams = r.reported.CAMS;
-  const ce = cams * (r.equityPct.CAMS / 100), ke = r.reported.KFINTECH * (r.equityPct.KFINTECH / 100);
-  return {
-    key: r.q,
-    label: `${r.q.slice(0, 2)} FY ${r.q.slice(4)}`,
-    ind,
-    cams,
-    kfin: ind - cams,
-    share: (cams / ind) * 100,
-    bu: (r.bottomUpCr.CAMS / r.industryCr) * 100,
-    eqShare: (ce / (ce + ke)) * 100,
-  };
-});
-
-const FYS: P[] = (() => {
-  const by = new Map<string, P[]>();
-  for (const q of QTRS) by.set(q.key.slice(4), [...(by.get(q.key.slice(4)) ?? []), q]);
-  return [...by.entries()].map(([fy, qs]) => {
-    const m = (k: "ind" | "cams") => qs.reduce((a, q) => a + q[k], 0) / qs.length;
-    const ind = m("ind"), cams = m("cams");
-    return { key: fy, label: `FY ${fy}${qs.length < 4 ? " YTD" : ""}`, ind, cams, kfin: ind - cams, share: (cams / ind) * 100 };
-  });
-})();
-
-const NEW_FIRST_Q = [...QTRS].reverse();
-const NEW_FIRST_FY = [...FYS].reverse();
+type P = ShareP;
 
 function useRows(initial: string[]) {
   const [rows, setRows] = useState(initial);
@@ -138,11 +101,15 @@ function ShareChart({ rows }: { rows: P[] }) {
   );
 }
 
-export default function MarketShareConsolidated({ camsShare }: { camsShare: number }) {
-  const last = QTRS[QTRS.length - 1], yAgo = QTRS[QTRS.length - 5], first = QTRS[0];
+export default function MarketShareConsolidated({ camsShare, aum }: { camsShare: number; aum: { d: string; tot: number }[] }) {
+  const live = useMemo(() => liveQuarter(aum), [aum]);
+  const { qtrs: QTRS, fys: FYS } = useMemo(() => sharePeriods(live), [live]);
+  const NEW_FIRST_Q = [...QTRS].reverse(), NEW_FIRST_FY = [...FYS].reverse();
+  const REP = QTRS.filter((q) => !q.live);
+  const last = REP[REP.length - 1], yAgo = REP[REP.length - 5], first = REP[0];
   const [fyRows, setFy] = useRows([NEW_FIRST_FY[0].key, NEW_FIRST_FY[1].key]);
-  const [qRows, setQ] = useRows([NEW_FIRST_Q[0].key, NEW_FIRST_Q[1].key, NEW_FIRST_Q[2].key, yAgo.key]);
-  const gapRecent = Math.max(...QTRS.slice(QTRS.findIndex((q) => q.key === "Q1FY25")).map((q) => Math.abs(q.share - q.bu!)));
+  const [qRows, setQ] = useRows([NEW_FIRST_Q[0].key, NEW_FIRST_Q[1].key, NEW_FIRST_Q[2].key, NEW_FIRST_Q[4].key]);
+  const gapRecent = Math.max(...REP.slice(REP.findIndex((q) => q.key === "Q1FY25")).map((q) => Math.abs(q.share - q.bu!)));
   const kfinCheck = Math.max(...RTA_SHARE.map((r) => Math.abs(r.industryCr / LAKH - r.reported.CAMS - r.reported.KFINTECH)));
 
   return (
@@ -168,6 +135,14 @@ export default function MarketShareConsolidated({ camsShare }: { camsShare: numb
               [`CAMS change vs ${yAgo.label} / vs ${first.label}`, `${pp(last.share - yAgo.share)} / ${pp(last.share - first.share)}`],
               [`CAMS share, bottom-up from AMFI fund houses`, p1(last.bu!)],
               [`CAMS / KFintech share of the two RTAs' equity AAUM`, `${p1(last.eqShare!)} / ${p1(100 - last.eqShare!)}`],
+              ...(live
+                ? ([
+                    [
+                      `${live.p.label}: quarter to date, ${live.days} trading days to ${live.asOf}`,
+                      <b key="l">{`CAMS ${lc(live.p.cams)} / KFintech ${lc(live.p.kfin)} lakh Cr · ${p1(live.p.share)} / ${p1(100 - live.p.share)}`}</b>,
+                    ],
+                  ] as [string, React.ReactNode][])
+                : []),
               [`CAMS share used in the AUM Predictor`, `${p1(camsShare)} (${Math.abs(camsShare - last.share) < 0.5 ? "in line" : "differs"})`],
             ]}
           />
@@ -221,7 +196,7 @@ export default function MarketShareConsolidated({ camsShare }: { camsShare: numb
                     <td>{g("kfin", y1)}</td>
                     <td className="ms-yield">{p1(r.share)}</td>
                     <td className="ms-yield">{p1(100 - r.share)}</td>
-                    <td>{p1(r.bu!)}</td>
+                    <td>{r.bu == null ? "—" : p1(r.bu)}</td>
                   </tr>
                 );
               })}
@@ -247,6 +222,15 @@ export default function MarketShareConsolidated({ camsShare }: { camsShare: numb
               <b>Equity share</b> is CAMS&apos;s share of the two RTAs&apos; combined equity AAUM (AAUM × equity %, both from MOFSL); AMFI&apos;s fund-wise data has
               no equity split.
             </li>
+            {live && (
+              <li>
+                <b>{live.p.label} (estimate).</b> {last.label} reported AAUM × the change in the dashboard&apos;s daily industry total AUM (same
+                series as AUM Summary; live today in market hours): quarter-to-date average ÷ {last.label} average = {((live.g - 1) * 100).toFixed(1)}%
+                so far. Applied to the industry and to CAMS; KFintech = industry − CAMS. Shares are held at {last.label} (they can&apos;t be observed
+                live), and liquid and overnight funds, which that series leaves out, are assumed to move with the rest. Replaced by reported figures
+                once AMFI and the companies publish the quarter.
+              </li>
+            )}
           </ol>
         </div>
       </section>
