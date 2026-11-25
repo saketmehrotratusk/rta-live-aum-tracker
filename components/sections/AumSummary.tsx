@@ -279,8 +279,11 @@ function View({ aum, basis, title, first, hideWeekday }: { aum: Row[]; basis: K;
 
 export default function AumSummary({ aum, asOf, debtRate, isLive }: { aum: AumRow[]; asOf: string; debtRate: number; isLive: boolean }) {
   const [hideWeekday, setHideWeekday] = useState(true);
-  const [sel, setSel] = useState<K[]>(["tot"]); // tiles toggle tables on and off; at least one stays on
-  const toggle = (k: K) => setSel((cur) => (cur.includes(k) ? (cur.length > 1 ? cur.filter((x) => x !== k) : cur) : VIEWS.map((v) => v.k).filter((x) => x === k || cur.includes(x))));
+  // Up to three tables, in click order. Default: Total, Equity, Equity + Hybrid + Sol. Clicking another tile replaces the last
+  // column; clicking an open tile closes it (one always stays open).
+  const [sel, setSel] = useState<K[]>(["tot", "eq", "ehs"]);
+  const toggle = (k: K) =>
+    setSel((cur) => (cur.includes(k) ? (cur.length > 1 ? cur.filter((x) => x !== k) : cur) : cur.length < 3 ? [...cur, k] : [...cur.slice(0, 2), k]));
   const rows = useMemo<Row[]>(() => aum.map((r) => ({ ...r, oth: r.exd - r.ehs })), [aum]);
   const now = rows[rows.length - 1];
   const status = isLive ? "live" : now.rep ? "month-end actual" : "modelled";
@@ -298,13 +301,13 @@ export default function AumSummary({ aum, asOf, debtRate, isLive }: { aum: AumRo
         ))}
       </div>
       <div className="as-bar">
-        <span>Click a tile to show or hide its table; several can be open side by side.</span>
+        <span>Up to three tables side by side: click another tile to swap it into the last column, or click an open tile to close it.</span>
         <label>
           <input type="checkbox" checked={hideWeekday} onChange={(e) => setHideWeekday(e.target.checked)} /> Hide weekday tables
         </label>
       </div>
       <div className="as-grid">
-        {VIEWS.filter((x) => sel.includes(x.k)).map((v) => (
+        {sel.map((k) => VIEWS.find((x) => x.k === k)!).map((v) => (
           <section key={v.k} className="pl-panel as-card" aria-label={v.title}>
             <div className="pl-band">
               {v.title} <span className="pl-band-unit">₹ Cr · daily avg</span>
