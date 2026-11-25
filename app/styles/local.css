@@ -214,3 +214,9 @@ body {
 .nt-body{padding:12px 16px 14px;font-size:13.5px;line-height:1.55;color:var(--pl-color-text)}
 .nt-body ol{margin:0;padding-left:20px}
 .nt-body li{margin-bottom:8px}
+
+/* AUM Summary: three views side by side */
+.aa .as-views { gap: 12px; }
+.aa .as-view { flex: 1 1 0; min-width: 330px; display: flex; flex-direction: column; gap: 8px; }
+.aa .as-view .pl-period { width: 100%; flex: none; min-width: 0; }
+.aa .as-title { font: 700 12px/1.2 var(--pl-font-condensed); letter-spacing: 0.06em; text-transform: uppercase; color: var(--pl-color-primary); padding: 2px 2px 0; }
