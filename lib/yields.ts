@@ -3,7 +3,7 @@
 // Category AAUM: AMFI "Average AUM, scheme-wise, category-wise" (amfiindia.com/api/average-aum-schemewise?strType=Categorywise),
 // quarterly, ₹ Cr, excluding domestic fund of funds. Buckets: equity (incl. ELSS); hybrid (incl. arbitrage, solution-oriented);
 // debt (excl. liquid and overnight); liquid (liquid + overnight); etf (ETFs, index funds, overseas FoFs).
-// Bottom-up: each fund house's buckets assigned to its RTA (lib/amcRta.ts). Market share: industry buckets × the RTA's share
+// Bottom-up: CAMS = its fund houses' buckets (lib/amcRta.ts); KFintech = industry − CAMS. Market share: industry buckets × the RTA's share
 // of industry AAUM (CAMS reported ÷ AMFI; KFintech = 100% − CAMS). Category yields: the user's yield sheet (bps of AAUM, annualised).
 import { QUARTERS, type RtaKey } from "./quarterly";
 import type { YieldPathCo } from "./forecast";
@@ -83,7 +83,10 @@ export function yieldRows(c: RtaKey): YieldRow[] {
     const camsAaum = s.reported.CAMS * 1e5;
     const aaum = c === "CAMS" ? camsAaum : ind - camsAaum;
     const share = aaum / ind;
-    const bu = r.bu[c], ms = scale(r.ind, share), avg = avgMix(bu, ms);
+    // bottom-up: CAMS from its own AMCs; KFintech = industry − CAMS by category (so the two always add up to the industry)
+    const camsBu = r.bu.CAMS;
+    const bu = c === "CAMS" ? camsBu : (Object.fromEntries(BUCKETS.map((b) => [b, r.ind[b] - camsBu[b]])) as Mix);
+    const ms = scale(r.ind, share), avg = avgMix(bu, ms);
     const yields = Object.fromEntries(BUCKETS.map((b) => [b, CAT_YIELDS[c][b][i]])) as Record<Bucket, number>;
     const q = QUARTERS.find((x) => x.end === r.end)!;
     const reported = c === "CAMS" ? q.CAMS.mfAsset : q.KFINTECH.mf;

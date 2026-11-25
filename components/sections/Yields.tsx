@@ -259,7 +259,8 @@ export default function Yields({ company: c, forecast, onSaved }: { company: Rta
         <div className="nt-body">
           <ol>
             <li>
-              <b>Bottom-up</b> takes AMFI&apos;s quarterly category AAUM for every fund house whose RTA is {NAME[c]} (AMC Mapping). <b>Market share</b> applies{" "}
+              <b>Bottom-up</b> takes AMFI&apos;s quarterly category AAUM for every fund house whose RTA is CAMS (AMC Mapping)
+              {c === "KFINTECH" ? "; KFintech is the industry minus CAMS in each category" : ""}. <b>Market share</b> applies{" "}
               {NAME[c]}&apos;s share of industry AAUM ({p1(last.share * 100)} in {last.label}) to the industry&apos;s category AAUM, i.e. assumes {NAME[c]} has the
               industry&apos;s mix. The two differ because {NAME[c]}&apos;s AMCs are {mixPct(last.bu).equity > mixPct(last.ms).equity ? "more" : "less"}{" "}
               equity-heavy than the industry ({p1(mixPct(last.bu).equity)} vs {p1(mixPct(last.ms).equity)} equity in {last.label}).

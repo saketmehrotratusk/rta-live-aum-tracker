@@ -3,6 +3,7 @@
 import quarterly from "@/data/rta_quarterly.json";
 import type { Joined } from "./data";
 import { mean } from "./stats";
+import { RTA_SHARE } from "./rtaShare";
 
 export type RtaKey = "CAMS" | "KFINTECH";
 export const RTAS: { key: RtaKey; name: string }[] = [
@@ -33,7 +34,18 @@ export interface Quarter {
   CAMS: CamsQ;
   KFINTECH: KfinQ;
 }
-export const QUARTERS = quarterly.quarters as Quarter[];
+/** Fiscal-quarter key ("Q2FY27") of a quarter-end month ("2026-09"). */
+const fqKey = (end: string) => {
+  const y = Number(end.slice(0, 4)), m = Number(end.slice(5, 7));
+  const fy = m >= 4 ? y + 1 : y;
+  return `Q${Math.floor(((m + 8) % 12) / 3) + 1}FY${String(fy % 100).padStart(2, "0")}`;
+};
+// CAMS share: the verifiable figure (CAMS MF AAUM per MOFSL ÷ AMFI industry AAUM, Market Share tab) wherever it exists,
+// else the workbook's; KFintech is always 100 − CAMS.
+export const QUARTERS = (quarterly.quarters as Quarter[]).map((q) => {
+  const r = RTA_SHARE.find((x) => x.q === fqKey(q.end));
+  return r ? { ...q, camsShare: Math.round(((r.reported.CAMS * 1e5) / r.industryCr) * 1e4) / 100 } : q;
+});
 export const QUARTERLY_SOURCE = quarterly.source;
 
 /** MF revenue that moves with industry AUM (CAMS: asset-based; KFintech: MF Solutions). */

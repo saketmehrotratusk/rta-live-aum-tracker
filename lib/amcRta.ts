@@ -2,6 +2,7 @@
 // Source: AMFI member pages ("Name(s) of Registrar and Transfer Agent"), checked 24-Nov-2026;
 // cross-checked with the CAMS / KFintech client lists. Listed = NSE ticker of the AMC itself.
 import type { RtaKey } from "./quarterly";
+import { RTA_SHARE } from "./rtaShare";
 
 export interface AmcRta {
   rta: RtaKey;
@@ -79,9 +80,13 @@ export const RTA_EQUITY_SHARE = {
  */
 export const RTA_TOTAL_AAUM = {
   period: "Sep-26 qtr",
-  value: { CAMS: 5840000, KFINTECH: 2884080 } as Record<RtaKey, number>,
+  // CAMS as reported (MOFSL); KFintech = AMFI industry AAUM − CAMS, so the two always add up to the industry
+  value: (() => {
+    const r = RTA_SHARE[RTA_SHARE.length - 1];
+    return { CAMS: r.reported.CAMS * 1e5, KFINTECH: r.industryCr - r.reported.CAMS * 1e5 };
+  })() as Record<RtaKey, number>,
   workbookEquityShare: { CAMS: 0.5987, KFINTECH: 0.5954 } as Record<RtaKey, number>,
-  source: "CAMS / KFintech workbook, take-rate sheets (CAMS reported AAUM per MOSL; KFintech AAUM per factsheet), Sep-26 quarter",
+  source: "CAMS / KFintech workbook, CAMS reported AAUM per MOSL; KFintech = AMFI industry AAUM − CAMS, Sep-26 quarter",
 };
 
 /** Normalised fund-house name, to match AMFI names ("quant Mutual Fund") to the AMC tracker's. */
