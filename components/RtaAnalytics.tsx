@@ -383,6 +383,7 @@ export default function RtaAnalytics({
                 setCfg={setValCfg}
                 saved={valSaved}
                 projected={projected}
+                sotp={company === "KFINTECH" ? sotp : null}
                 onSaved={(v) => {
                   setValSavedAll((all) => ({ ...all, [company]: v }));
                   setValCfgAll((all) => ({ ...all, [company]: v }));

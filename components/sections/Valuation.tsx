@@ -1,4 +1,5 @@
 "use client";
+import type { KfinSotp } from "@/lib/sotp";
 import { useEffect, useMemo, useState, type SetStateAction } from "react";
 import type { Dataset, Joined } from "@/lib/data";
 import { computeFit } from "@/lib/fit";
@@ -45,7 +46,9 @@ export default function Valuation({
   saved,
   onSaved,
   projected,
+  sotp,
 }: {
+  sotp?: KfinSotp | null; // KFintech core SOTP (workbook named ranges); null / absent for CAMS
   ds: Dataset;
   all: Joined[];
   basisUnit: string;
@@ -159,7 +162,26 @@ export default function Valuation({
     { key: "pe", name: "PE", note: `${fy}E PAT × target PE ÷ shares, discounted to FY27 (${discTxt})`, vals: pe27 },
     { key: "ps", name: "Mcap / Sales", note: `${fy}E revenue × Mcap / Sales ÷ shares, discounted to FY27 (${discTxt})`, vals: ps27 },
   ];
-  const wTotal = w.ratio + w.fit + w.pe + w.ps;
+  // KFintech core P/E: workbook core PAT (MF RTA + Issuer) × core P/E + net cash, ÷ shares, discounted to FY27 like the PE method.
+  // FY30 core PAT is not in the workbook: FY29 × the workbook's FY28 → FY29 growth.
+  const sv = sotp?.values, si = sotp?.inputs;
+  const corePat = sv ? (year === 28 ? sv.KFin_CorePAT_FY28 : year === 29 ? sv.KFin_CorePAT_FY29 : sv.KFin_CorePAT_FY29 * (sv.KFin_CorePAT_FY29 / sv.KFin_CorePAT_FY28)) : null;
+  const corePeDef: [number, number, number] = si ? [si.peLow, (si.peLow + si.peHigh) / 2, si.peHigh] : [40, 42.5, 45];
+  const corePeX = inp.corePe.map((v, i) => v ?? corePeDef[i]);
+  const netCash = si?.netCashCr ?? 0;
+  const coreT = corePeX.map((x) => (corePat == null || !shares ? null : disc((corePat * x + netCash) / shares)));
+  // International (and anything else above core): dashboard PAT − core PAT at the same multiple; shown as upside, not weighted
+  const intlPat = corePat == null || patBase == null ? null : patBase - corePat;
+  const intlT = corePeX.map((x) => (intlPat == null || !shares ? null : disc((intlPat * x) / shares)));
+  if (sotp) {
+    methods.push({
+      key: "core",
+      name: "Core P/E (MF RTA + Issuer)",
+      note: `${fy}E core PAT ₹${inr(corePat)} Cr${year === 30 ? " (FY29 × FY28→29 growth)" : ""} from the SOTP workbook × core P/E + net cash ₹${inr(netCash)} Cr, ÷ shares, discounted to FY27 (${discTxt}); international valued at zero`,
+      vals: coreT,
+    });
+  }
+  const wTotal = w.ratio + w.fit + w.pe + w.ps + (sotp ? w.core : 0);
   const weighted = [0, 1, 2].map((i) => {
     let sum = 0, wt = 0;
     for (const m of methods) {
@@ -735,7 +757,7 @@ export default function Valuation({
                 <th scope="row">
                   <b>Weighted average</b>
                   <small>
-                    Ratio {w.ratio}% · Best fit line {w.fit}% · PE {w.pe}% · Mcap / Sales {w.ps}%
+                    Ratio {w.ratio}% · Best fit line {w.fit}% · PE {w.pe}% · Mcap / Sales {w.ps}%{sotp ? ` · Core P/E ${w.core}%` : ""}
                   </small>
                 </th>
                 <td className="vm-wcol">
@@ -748,6 +770,24 @@ export default function Valuation({
                   </td>
                 ))}
               </tr>
+              {sotp && (
+                <tr>
+                  <th scope="row">
+                    <b>++ International (upside, not in the average)</b>
+                    <small>
+                      Ascent, SEA, AIF, NPS, GIFT and other income: {fy}E dashboard PAT ₹{inr(patBase)} Cr − core PAT ₹{inr(corePat)} Cr = ₹{inr(intlPat)} Cr ×
+                      the core P/E ÷ shares, discounted to FY27. Valued at zero in the core P/E row.
+                    </small>
+                  </th>
+                  <td className="vm-wcol" />
+                  {intlT.map((v, i) => (
+                    <td key={i} className="vm-c">
+                      <span className="vm-p">{v == null ? "—" : `+${inr(v)}`}</span>
+                      {v != null && coreT[i] != null && <small style={{ display: "block", color: "var(--pl-color-text-muted)" }}>core + intl ₹{inr(coreT[i]! + v)}</small>}
+                    </td>
+                  ))}
+                </tr>
+              )}
             </tbody>
           </table>
           <table className="vm-t vm-inputs">
@@ -831,6 +871,39 @@ export default function Valuation({
                   <div className="vm-inline">{todaySel(ms.fitToday, (v) => setMs((p) => ({ ...p, fitToday: v })), "Best fit today's AUM")}</div>
                 </td>
               </tr>
+              {sotp && (
+                <>
+                  <tr className="vm-grp">
+                    <td colSpan={4}>Core P/E (MF RTA + Issuer)</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">
+                      P/E (x) <small>Bear / Base / Bull; blank = workbook {corePeDef[0]}x / {corePeDef[1]}x / {corePeDef[2]}x</small>
+                    </th>
+                    {[0, 1, 2].map((i) => (
+                      <td key={i}>
+                        <input
+                          className="vm-in"
+                          inputMode="decimal"
+                          aria-label={`Core P/E ${["Bear", "Base", "Bull"][i]}`}
+                          placeholder={String(corePeDef[i])}
+                          value={inp.corePe[i] ?? ""}
+                          onChange={(e) => {
+                            const n = num(e.target.value);
+                            setInp((p) => ({ ...p, corePe: p.corePe.map((x, j) => (j === i ? n : x)) as typeof p.corePe }));
+                          }}
+                        />
+                      </td>
+                    ))}
+                  </tr>
+                  <tr>
+                    <th scope="row">
+                      Core PAT {fy}E <small>from the workbook, synced {sotp.syncedAt ? fmtShort(sotp.syncedAt.slice(0, 10)) : "—"}</small>
+                    </th>
+                    <td colSpan={3}>₹{inr(corePat)} Cr</td>
+                  </tr>
+                </>
+              )}
             </tbody>
           </table>
         </div>

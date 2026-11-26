@@ -19,6 +19,7 @@ export interface ValInputs {
   shares: number | null; // crore shares
   pe: Trio; // target PE (null = band default)
   ps: Trio; // target Mcap / Sales (null = band default)
+  corePe: Trio; // KFintech core P/E on workbook core PAT (null = workbook low / mid / high)
   d27: number; // discount % FY27 (FY28 target -> FY27)
   dYr: number; // discount rate % a year (FY29 / FY30 target -> FY27, compounded)
   d26: number; // discount % FY26
@@ -28,6 +29,7 @@ export interface ValWeights {
   fit: number;
   pe: number;
   ps: number;
+  core: number; // KFintech core P/E (MF RTA + Issuer), from the SOTP workbook
 }
 export interface ValMethods {
   ratioRange: Range;
@@ -73,11 +75,12 @@ export const DEFAULT_VALUATION: ValuationConfig = {
     shares: null,
     pe: [null, null, null],
     ps: [null, null, null],
+    corePe: [null, null, null],
     d27: 20,
     dYr: 18,
     d26: 10,
   },
-  weights: { ratio: 30, fit: 15, pe: 50, ps: 5 },
+  weights: { ratio: 30, fit: 15, pe: 50, ps: 5, core: 0 },
   methods: { ratioRange: "3Y", ratioMa: 10, ratioToday: 0, fitRange: "3Y", fitMa: 10, fitToday: 0 },
   bandRange: "3Y",
   brokers: DEFAULT_BROKERS,
@@ -106,6 +109,8 @@ export function parseValuation(v: unknown): ValuationConfig | null {
   const blank: Trio = [null, null, null];
   const opt = (x: unknown) => (x === undefined ? blank : trio(x, 0, 1e7));
   const pat29 = opt(i.pat29), rev29 = opt(i.rev29), pat30 = opt(i.pat30), rev30 = opt(i.rev30);
+  const corePe = i.corePe === undefined ? blank : trio(i.corePe, 0, 1000);
+  if (!corePe) return null;
   const year = i.year === undefined ? 28 : TARGET_YEARS.find((y) => y === i.year);
   const dYr = i.dYr === undefined ? 18 : numIn(i.dYr, -50, 100);
   if (!pat29 || !rev29 || !pat30 || !rev30 || !year || dYr == null) return null;
@@ -113,7 +118,7 @@ export function parseValuation(v: unknown): ValuationConfig | null {
   const d27 = numIn(i.d27, -50, 100), d26 = numIn(i.d26, -50, 100);
   if (!pat || !rev || !pe || !ps || shares === undefined || d27 == null || d26 == null) return null;
   const wt = (x: unknown) => (typeof x === "number" && Number.isInteger(x) && x >= 0 && x <= 100 && x % 5 === 0 ? x : null);
-  const weights = { ratio: wt(w.ratio), fit: wt(w.fit), pe: wt(w.pe), ps: wt(w.ps) };
+  const weights = { ratio: wt(w.ratio), fit: wt(w.fit), pe: wt(w.pe), ps: wt(w.ps), core: w.core === undefined ? 0 : wt(w.core) };
   if (Object.values(weights).some((x) => x == null)) return null;
   const rng = (x: unknown) => (RANGES.includes(x as Range) ? (x as Range) : null);
   const ma = (x: unknown) => (typeof x === "number" && Number.isInteger(x) && x >= 1 && x <= 250 ? x : null);
@@ -143,7 +148,7 @@ export function parseValuation(v: unknown): ValuationConfig | null {
     }
   }
   return {
-    inputs: { year, pat, rev, pat29, rev29, pat30, rev30, shares, pe, ps, d27, dYr, d26 },
+    inputs: { year, pat, rev, pat29, rev29, pat30, rev30, shares, pe, ps, corePe, d27, dYr, d26 },
     weights: weights as ValWeights,
     methods: methods as ValMethods,
     bandRange,
