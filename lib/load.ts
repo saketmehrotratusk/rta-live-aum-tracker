@@ -1,4 +1,5 @@
 import "server-only";
+import { parseSotp, type KfinSotp } from "./sotp";
 import { createClient } from "@supabase/supabase-js";
 import raw from "@/data/cams.json";
 import aumInputs from "@/data/aum_inputs.json";
@@ -170,6 +171,15 @@ export async function loadMarketShare(): Promise<SavedMarketShare> {
   const v = parseMarketShare(data?.value);
   const at = (data?.value as { savedAt?: unknown } | undefined)?.savedAt;
   return v ? { ...v, savedAt: typeof at === "string" ? at : null } : { ...DEFAULT_MARKET_SHARE, savedAt: null };
+}
+
+export async function loadKfinSotp(): Promise<KfinSotp | null> {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+  if (!url || !key) return null;
+  const sb = createClient(url, key, { auth: { persistSession: false } });
+  const { data } = await sb.from("app_settings").select("value").eq("key", "kfin_sotp").maybeSingle();
+  return parseSotp(data?.value);
 }
 
 export async function loadForecast(): Promise<SavedForecast> {
