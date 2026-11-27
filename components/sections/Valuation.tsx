@@ -1,5 +1,7 @@
 "use client";
 import type { KfinSotp } from "@/lib/sotp";
+import { buildDefaults, runBuild, type BuildIn } from "@/lib/kfinBuild";
+import KfinSotpPanel from "./KfinSotp";
 import { useEffect, useMemo, useState, type SetStateAction } from "react";
 import type { Dataset, Joined } from "@/lib/data";
 import { computeFit } from "@/lib/fit";
@@ -162,22 +164,25 @@ export default function Valuation({
     { key: "pe", name: "PE", note: `${fy}E PAT × target PE ÷ shares, discounted to FY27 (${discTxt})`, vals: pe27 },
     { key: "ps", name: "Mcap / Sales", note: `${fy}E revenue × Mcap / Sales ÷ shares, discounted to FY27 (${discTxt})`, vals: ps27 },
   ];
-  // KFintech core P/E: workbook core PAT (MF RTA + Issuer) × core P/E + net cash, ÷ shares, discounted to FY27 like the PE method.
-  // FY30 core PAT is not in the workbook: FY29 × the workbook's FY28 → FY29 growth.
-  const sv = sotp?.values, si = sotp?.inputs;
-  const corePat = sv ? (year === 28 ? sv.KFin_CorePAT_FY28 : year === 29 ? sv.KFin_CorePAT_FY29 : sv.KFin_CorePAT_FY29 * (sv.KFin_CorePAT_FY29 / sv.KFin_CorePAT_FY28)) : null;
+  // KFintech sum of the parts: India PAT from the build (AUM growth × yield compression, India opex) × India P/E + net cash,
+  // discounted to FY27 like the PE method; International (static revenue × EV / Sales) is the ++ line outside the average.
+  const si = sotp?.inputs;
+  const bDefs = useMemo(() => buildDefaults(sotp ?? null), [sotp]);
+  const build = useMemo(() => runBuild(inp.build, bDefs), [inp.build, bDefs]);
+  const setBuild = (f: (b: BuildIn) => BuildIn) => setInp((p) => ({ ...p, build: f(p.build) }));
+  const by = build.years.find((r) => r.fy === year)!;
+  const corePat = by.pat;
   const corePeDef: [number, number, number] = si ? [si.peLow, (si.peLow + si.peHigh) / 2, si.peHigh] : [40, 42.5, 45];
   const corePeX = inp.corePe.map((v, i) => v ?? corePeDef[i]);
-  const netCash = si?.netCashCr ?? 0;
-  const coreT = corePeX.map((x) => (corePat == null || !shares ? null : disc((corePat * x + netCash) / shares)));
-  // International (and anything else above core): dashboard PAT − core PAT at the same multiple; shown as upside, not weighted
-  const intlPat = corePat == null || patBase == null ? null : patBase - corePat;
-  const intlT = corePeX.map((x) => (intlPat == null || !shares ? null : disc((intlPat * x) / shares)));
+  const netCash = build.netCash;
+  const coreT = corePeX.map((x) => (!shares ? null : disc((corePat * x + netCash) / shares)));
+  const intlVal = build.intl.find((r) => r.fy === year)!.value;
+  const intlT = corePeX.map(() => (!shares ? null : disc(intlVal / shares)));
   if (sotp) {
     methods.push({
       key: "core",
-      name: "Core P/E (MF RTA + Issuer)",
-      note: `${fy}E core PAT ₹${inr(corePat)} Cr${year === 30 ? " (FY29 × FY28→29 growth)" : ""} from the SOTP workbook × core P/E + net cash ₹${inr(netCash)} Cr, ÷ shares, discounted to FY27 (${discTxt}); international valued at zero`,
+      name: "India P/E (MF RTA + Issuer)",
+      note: `${fy}E India PAT ₹${inr(corePat)} Cr from the sum-of-the-parts build × India P/E + net cash ₹${inr(netCash)} Cr, ÷ shares, discounted to FY27 (${discTxt}); international outside`,
       vals: coreT,
     });
   }
@@ -476,6 +481,23 @@ export default function Valuation({
         </p>
       </section>
 
+      {sotp && (
+        <KfinSotpPanel
+          sotp={sotp}
+          inputs={inp.build}
+          setInputs={setBuild}
+          defs={bDefs}
+          build={build}
+          year={year}
+          shares={shares}
+          cmp={cmp}
+          pe={corePeX}
+          disc={disc}
+          discTxt={discTxt}
+          dirty={dirty}
+        />
+      )}
+
       <section className="pl-panel vm" aria-label="Predictor flow" style={{ marginBottom: 16 }}>
         <Band title="From the predictor" unit="₹ Cr · EPS ₹ · simple industry AUM growth path" />
         <div className="ms-wrap" style={{ paddingTop: 10 }}>
@@ -757,7 +779,7 @@ export default function Valuation({
                 <th scope="row">
                   <b>Weighted average</b>
                   <small>
-                    Ratio {w.ratio}% · Best fit line {w.fit}% · PE {w.pe}% · Mcap / Sales {w.ps}%{sotp ? ` · Core P/E ${w.core}%` : ""}
+                    Ratio {w.ratio}% · Best fit line {w.fit}% · PE {w.pe}% · Mcap / Sales {w.ps}%{sotp ? ` · India P/E ${w.core}%` : ""}
                   </small>
                 </th>
                 <td className="vm-wcol">
@@ -775,15 +797,15 @@ export default function Valuation({
                   <th scope="row">
                     <b>++ International (upside, not in the average)</b>
                     <small>
-                      Ascent, SEA, AIF, NPS, GIFT and other income: {fy}E dashboard PAT ₹{inr(patBase)} Cr − core PAT ₹{inr(corePat)} Cr = ₹{inr(intlPat)} Cr ×
-                      the core P/E ÷ shares, discounted to FY27. Valued at zero in the core P/E row.
+                      {fy}E international revenue ₹{inr(build.intl.find((r) => r.fy === year)!.rev)} Cr (TTM ₹{inr(build.intlBase)} Cr growing{" "}
+                      {inp.build.intlG}% a year) × {inp.build.intlEvs}x EV / Sales = ₹{inr(intlVal)} Cr, ÷ shares, discounted to FY27.
                     </small>
                   </th>
                   <td className="vm-wcol" />
                   {intlT.map((v, i) => (
                     <td key={i} className="vm-c">
                       <span className="vm-p">{v == null ? "—" : `+${inr(v)}`}</span>
-                      {v != null && coreT[i] != null && <small style={{ display: "block", color: "var(--pl-color-text-muted)" }}>core + intl ₹{inr(coreT[i]! + v)}</small>}
+                      {v != null && coreT[i] != null && <small style={{ display: "block", color: "var(--pl-color-text-muted)" }}>India + intl ₹{inr(coreT[i]! + v)}</small>}
                     </td>
                   ))}
                 </tr>
@@ -874,7 +896,7 @@ export default function Valuation({
               {sotp && (
                 <>
                   <tr className="vm-grp">
-                    <td colSpan={4}>Core P/E (MF RTA + Issuer)</td>
+                    <td colSpan={4}>India P/E (MF RTA + Issuer)</td>
                   </tr>
                   <tr>
                     <th scope="row">
@@ -885,7 +907,7 @@ export default function Valuation({
                         <input
                           className="vm-in"
                           inputMode="decimal"
-                          aria-label={`Core P/E ${["Bear", "Base", "Bull"][i]}`}
+                          aria-label={`India P/E ${["Bear", "Base", "Bull"][i]}`}
                           placeholder={String(corePeDef[i])}
                           value={inp.corePe[i] ?? ""}
                           onChange={(e) => {
@@ -898,7 +920,7 @@ export default function Valuation({
                   </tr>
                   <tr>
                     <th scope="row">
-                      Core PAT {fy}E <small>from the workbook, synced {sotp.syncedAt ? fmtShort(sotp.syncedAt.slice(0, 10)) : "—"}</small>
+                      India PAT {fy}E <small>from the sum-of-the-parts build above</small>
                     </th>
                     <td colSpan={3}>₹{inr(corePat)} Cr</td>
                   </tr>

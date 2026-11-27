@@ -15,7 +15,6 @@ import AmcMapping from "./sections/AmcMapping";
 import Notes from "./sections/Notes";
 import MarketShare from "./sections/MarketShare";
 import Yields from "./sections/Yields";
-import KfinSotpPanel from "./sections/KfinSotp";
 import type { KfinSotp } from "@/lib/sotp";
 import MarketShareConsolidated from "./sections/MarketShareConsolidated";
 import type { AmcAaum, AmcAumRow } from "@/lib/load";
@@ -390,7 +389,6 @@ export default function RtaAnalytics({
                 }}
               />
             )}
-            {section === "valuation" && company === "KFINTECH" && <KfinSotpPanel sotp={sotp} price={last.c} projected={projected} />}
             {(section === "ratio" || section === "regression") && !fit && <p className="aa-note">Not enough sessions in this range to fit.</p>}
           </div>
         </div>

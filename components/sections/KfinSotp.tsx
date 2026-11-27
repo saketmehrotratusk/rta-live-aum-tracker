@@ -1,145 +1,334 @@
 "use client";
+import { useState } from "react";
+import { BUILD_YEARS, intlTtm, type Build, type BuildDefaults, type BuildIn, type N4 } from "@/lib/kfinBuild";
 import type { KfinSotp } from "@/lib/sotp";
-import { inr } from "@/lib/stats";
+import { fmtShort, inr } from "@/lib/stats";
 import { Band, Chg } from "../ui";
 
-// KFintech core-only SOTP from the user's workbook (named ranges, synced into Supabase), shown on the KFintech Valuation tab
-// next to the dashboard's own model.
-const x1 = (v: number) => `${v.toFixed(1)}x`;
-const p1 = (v: number) => `${(v * 100).toFixed(1)}%`;
+// KFintech SOTP build on the Valuation tab: India (MF RTA + Issuer) from AUM growth × yield compression and India opex;
+// International as a static revenue line growing at a set rate, valued on EV / Sales; then the sum of the parts.
+type Tab = "aum" | "opex" | "intl";
+const TABS: { v: Tab; l: string }[] = [
+  { v: "aum", l: "AUM growth & yield compression" },
+  { v: "opex", l: "India opex" },
+  { v: "intl", l: "International + valuation" },
+];
+const pct = (v: number, dp = 1) => `${(v * 100).toFixed(dp)}%`;
+const num = (v: string): number | null => {
+  const n = Number(v.replace(/,/g, ""));
+  return v.trim() === "" || !isFinite(n) ? null : n;
+};
 
 export default function KfinSotpPanel({
   sotp,
-  price,
-  projected,
+  inputs,
+  setInputs,
+  defs,
+  build,
+  year,
+  shares,
+  cmp,
+  pe,
+  disc,
+  discTxt,
+  dirty,
 }: {
   sotp: KfinSotp | null;
-  price: number; // live / last close
-  projected: Record<number, { pat: number | null; eps: number | null } | undefined>;
+  inputs: BuildIn;
+  setInputs: (f: (b: BuildIn) => BuildIn) => void;
+  defs: BuildDefaults;
+  build: Build;
+  year: number;
+  shares: number;
+  cmp: number;
+  pe: number[]; // India P/E Bear / Base / Bull
+  disc: (v: number) => number;
+  discTxt: string;
+  dirty: boolean;
 }) {
-  if (!sotp) {
-    return (
-      <section className="pl-panel" aria-label="KFintech core SOTP">
-        <Band title="KFintech · core SOTP (workbook)" unit="not synced yet" />
-        <p className="aa-note" style={{ padding: "8px 12px 12px" }}>
-          The workbook values have not been synced into the dashboard.
-        </p>
-      </section>
-    );
-  }
-  const v = sotp.values, i = sotp.inputs;
-  const synced = sotp.syncedAt
-    ? new Date(sotp.syncedAt).toLocaleString("en-GB", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })
-    : "—";
-  // what today's live price pays for the core alone (same formula as the workbook: (market cap − net cash) ÷ core PAT)
-  const liveMcap = i ? (price * i.sharesMn) / 10 : null;
-  const livePe = (pat: number) => (liveMcap == null || !i ? null : (liveMcap - i.netCashCr) / pat);
-  const dash28 = projected[28]?.pat ?? null, dash29 = projected[29]?.pat ?? null;
-  const rows: { label: string; fy28: React.ReactNode; fy29: React.ReactNode; note?: string; strong?: boolean }[] = [
-    { label: "Core PAT (₹ Cr)", fy28: inr(v.KFin_CorePAT_FY28), fy29: inr(v.KFin_CorePAT_FY29), note: "KFin_CorePAT_FY28 / _FY29", strong: true },
-    { label: "Core EPS (₹)", fy28: inr(v.KFin_CoreEPS_FY28, 2), fy29: inr(v.KFin_CoreEPS_FY29, 2), note: "KFin_CoreEPS_FY28 / _FY29" },
-    { label: "Core EBITDA margin", fy28: p1(v.KFin_CoreEBITDAMargin_FY28), fy29: "—", note: "KFin_CoreEBITDAMargin_FY28" },
-    {
-      label: `Fair value / share (${i ? `${i.peLow}x – ${i.peHigh}x` : "low – high"} P/E)`,
-      fy28: `₹${inr(v.KFin_FV_FY28_Low)} – ₹${inr(v.KFin_FV_FY28_High)}`,
-      fy29: `₹${inr(v.KFin_FV_FY29_Low)} – ₹${inr(v.KFin_FV_FY29_High)}`,
-      note: "KFin_FV_FY28_Low / _High, KFin_FV_FY29_Low / _High",
-      strong: true,
-    },
-    {
-      label: `vs live price ₹${inr(price, 2)}`,
-      fy28: (
-        <>
-          <Chg v={v.KFin_FV_FY28_Low / price - 1} /> / <Chg v={v.KFin_FV_FY28_High / price - 1} />
-        </>
-      ),
-      fy29: (
-        <>
-          <Chg v={v.KFin_FV_FY29_Low / price - 1} /> / <Chg v={v.KFin_FV_FY29_High / price - 1} />
-        </>
-      ),
-    },
-    {
-      label: `Market-implied core P/E at the workbook price ₹${inr(v.KFin_Price)}`,
-      fy28: x1(v.KFin_ImpliedPE_FY28),
-      fy29: x1(v.KFin_ImpliedPE_FY29),
-      note: "KFin_ImpliedPE_FY28 / _FY29, KFin_Price",
-    },
-    {
-      label: `Market-implied core P/E at the live price ₹${inr(price, 2)}`,
-      fy28: livePe(v.KFin_CorePAT_FY28) == null ? "—" : x1(livePe(v.KFin_CorePAT_FY28)!),
-      fy29: livePe(v.KFin_CorePAT_FY29) == null ? "—" : x1(livePe(v.KFin_CorePAT_FY29)!),
-    },
-    {
-      label: "Dashboard model PAT, all businesses (₹ Cr)",
-      fy28: dash28 == null ? "—" : inr(dash28),
-      fy29: dash29 == null ? "—" : inr(dash29),
-      note: "Annual Predictor (simple growth), as used in the Valuation above",
-    },
-    {
-      label: "Gap: international, other income and model differences (₹ Cr)",
-      fy28: dash28 == null ? "—" : inr(dash28 - v.KFin_CorePAT_FY28),
-      fy29: dash29 == null ? "—" : inr(dash29 - v.KFin_CorePAT_FY29),
-    },
-  ];
+  const [tab, setTab] = useState<Tab>("aum");
+  const fy = `FY${year}`;
+  const k = BUILD_YEARS.indexOf(year as 27);
+  const y = build.years[k], iy = build.intl[k];
+
+  const set4 = (key: "aumG" | "yieldC" | "opexG" | "da", j: number, v: string) =>
+    setInputs((b) => ({ ...b, [key]: b[key].map((x, i) => (i === j ? num(v) : x)) as N4 }));
+  const in4 = (key: "aumG" | "yieldC" | "opexG" | "da", label: string) =>
+    BUILD_YEARS.map((fyx, j) => (
+      <td key={fyx} className="vs-in">
+        <input
+          className={`vm-in ${inputs[key][j] == null ? "is-band" : ""}`}
+          inputMode="decimal"
+          aria-label={`${label} FY${fyx}`}
+          placeholder={String(defs[key][j])}
+          value={inputs[key][j] ?? ""}
+          onChange={(e) => set4(key, j, e.target.value)}
+        />
+      </td>
+    ));
+  const single = (key: "tax" | "netCash" | "intlBase", label: string, def: number) => (
+    <input
+      className={`vm-in ${inputs[key] == null ? "is-band" : ""}`}
+      inputMode="decimal"
+      aria-label={label}
+      placeholder={String(def)}
+      value={inputs[key] ?? ""}
+      onChange={(e) => setInputs((b) => ({ ...b, [key]: num(e.target.value) }))}
+    />
+  );
+  const fixed = (key: "intlG" | "intlEvs", label: string) => (
+    <input
+      className="vm-in"
+      inputMode="decimal"
+      aria-label={label}
+      value={inputs[key]}
+      onChange={(e) => setInputs((b) => ({ ...b, [key]: num(e.target.value) ?? 0 }))}
+    />
+  );
+  const row = (label: string, cells: React.ReactNode[], base: React.ReactNode = "", strong = false) => (
+    <tr className={strong ? "ms-strong" : undefined}>
+      <th scope="row">{label}</th>
+      <td>{base}</td>
+      {cells.map((c, i) => (typeof c === "string" ? <td key={i} className={BUILD_YEARS[i] === year ? "is-cur" : undefined}>{c}</td> : <td key={i}>{c}</td>))}
+    </tr>
+  );
+  const yrs = build.years;
+  const head = (
+    <thead>
+      <tr>
+        <th scope="col">₹ Cr</th>
+        <th scope="col">TTM Sep-26</th>
+        {BUILD_YEARS.map((f) => (
+          <th key={f} scope="col" className={f === year ? "is-cur" : ""}>
+            FY{f}E
+          </th>
+        ))}
+      </tr>
+    </thead>
+  );
+
+  // Sum of the parts for the target year, Bear / Base / Bull on the India P/E
+  const india = pe.map((x) => y.pat * x);
+  const equity = india.map((v) => v + build.netCash + iy.value);
+  const perShare = equity.map((v) => v / shares);
+  const at27 = perShare.map(disc);
+  const synced = sotp?.syncedAt ? fmtShort(sotp.syncedAt.slice(0, 10)) : null;
+  const wb = sotp?.values;
 
   return (
-    <section className="pl-panel" aria-label="KFintech core SOTP">
-      <Band title="KFintech · core SOTP from the workbook" unit={`MF RTA + Issuer · international at zero · synced ${synced}${sotp.source.revision != null ? ` · revision ${sotp.source.revision}` : ""}`} />
-      <div className="ms-wrap" style={{ paddingTop: 10 }}>
-        <table className="ms-t">
-          <thead>
-            <tr>
-              <th scope="col">Core (MF RTA + Issuer)</th>
-              <th scope="col">FY28E</th>
-              <th scope="col">FY29E</th>
-              <th scope="col">Named range</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((r) => (
-              <tr key={r.label} className={r.strong ? "ms-strong" : undefined}>
-                <th scope="row">{r.label}</th>
-                <td>{r.fy28}</td>
-                <td>{r.fy29}</td>
-                <td style={{ textAlign: "left", color: "var(--pl-color-text-muted)", fontSize: 11 }}>{r.note ?? ""}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+    <section className="pl-panel vm" aria-label="KFintech SOTP" style={{ marginBottom: 16 }}>
+      <Band title="KFintech · sum of the parts" unit={`India (MF RTA + Issuer) + International · ${fy}E · ₹ Cr`}>
+        <span className="vm-savebar">
+          <span className="vm-savenote">{dirty ? "Unsaved changes · Save at the top" : "Saved with the Valuation inputs"}</span>
+        </span>
+      </Band>
+      <div className="vm-yearbar">
+        <div className="vm-seg" role="group" aria-label="SOTP section">
+          {TABS.map((t) => (
+            <button key={t.v} type="button" aria-pressed={tab === t.v} onClick={() => setTab(t.v)}>
+              {t.l}
+            </button>
+          ))}
+        </div>
+        <span className="vm-yearnote">
+          {fy}E India PAT ₹{inr(y.pat)} Cr · International value ₹{inr(iy.value)} Cr · SOTP Base FY27 ₹{inr(at27[1])} ({at27[1] >= cmp ? "+" : ""}{pct(at27[1] / cmp - 1)} vs CMP)
+        </span>
       </div>
-      {i && (
-        <p className="aa-note" style={{ padding: "8px 12px 0" }}>
-          Workbook inputs: core TTM to Sep-26 revenue ₹{inr(i.ttmRevenueCr)} Cr, costs ₹{inr(i.ttmCostsCr)} Cr (incl. D&amp;A ₹{inr(i.ttmDaCr)} Cr), core
-          PAT ₹{inr(i.ttmCorePatCr)} Cr; revenue +{i.revGrowth.map((g) => `${(g * 100).toFixed(1)}%`).join(" / +")} (FY27E–FY29E); opex ex-D&amp;A +
-          {i.opexGrowth.map((g) => `${(g * 100).toFixed(0)}%`).join(" / +")}; D&amp;A ₹{i.da.join(" / ")} Cr; tax {p1(i.taxRate)}; MF / Issuer profit split{" "}
-          {(i.mfShare * 100).toFixed(0)} / {(100 - i.mfShare * 100).toFixed(0)}; {i.peLow}–{i.peHigh}x P/E discounted at {p1(i.costOfEquity)}; net cash ₹
-          {inr(i.netCashCr)} Cr; market cap ₹{inr(i.marketCapCr)} Cr on {i.sharesMn} mn shares.
+
+      {tab === "aum" && (
+        <div className="ms-wrap" style={{ paddingTop: 10 }}>
+          <table className="ms-t">
+            {head}
+            <tbody>
+              <tr>
+                <th scope="row">AUM growth (% a year)</th>
+                <td />
+                {in4("aumG", "AUM growth")}
+              </tr>
+              <tr>
+                <th scope="row">Yield compression (% a year)</th>
+                <td />
+                {in4("yieldC", "Yield compression")}
+              </tr>
+              {row("India revenue growth", yrs.map((r) => pct(r.revG)))}
+              {row("India revenue (MF RTA + Issuer)", yrs.map((r) => inr(r.rev)), inr(defs.rev0), true)}
+              {row("EBITDA", yrs.map((r) => inr(r.ebitda)), inr(defs.rev0 - defs.opex0))}
+              {row("India PAT", yrs.map((r) => inr(r.pat)), sotp?.inputs ? inr(sotp.inputs.ttmCorePatCr) : "", true)}
+            </tbody>
+          </table>
+          <p className="aa-note" style={{ padding: "8px 0 4px" }}>
+            India revenue = previous year × (1 + AUM growth) × (1 − yield compression). It applies to the whole India line (MF RTA and Issuer), as in the
+            workbook. FY27E runs from TTM Sep-26, so it is about half a year of growth. Grey defaults: {defs.yieldC[0]}% yield compression a year, with AUM
+            growth backed out so revenue matches the workbook&apos;s +{defs.aumG.map((g, i) => pct((1 + g / 100) * (1 - defs.yieldC[i] / 100) - 1)).join(" / +")}.
+            Type to override; clear a cell to go back.
+          </p>
+        </div>
+      )}
+
+      {tab === "opex" && (
+        <div className="ms-wrap" style={{ paddingTop: 10 }}>
+          <table className="ms-t">
+            {head}
+            <tbody>
+              {row("India revenue", yrs.map((r) => inr(r.rev)), inr(defs.rev0))}
+              <tr>
+                <th scope="row">India opex increase (% a year)</th>
+                <td />
+                {in4("opexG", "India opex increase")}
+              </tr>
+              {row("India opex (excl. D&A)", yrs.map((r) => inr(r.opex)), inr(defs.opex0), true)}
+              {row("EBITDA", yrs.map((r) => inr(r.ebitda)), inr(defs.rev0 - defs.opex0), true)}
+              {row("EBITDA margin", yrs.map((r) => pct(r.margin)), pct((defs.rev0 - defs.opex0) / defs.rev0))}
+              <tr>
+                <th scope="row">D&amp;A</th>
+                <td>{sotp?.inputs ? inr(sotp.inputs.ttmDaCr) : ""}</td>
+                {in4("da", "D&A")}
+              </tr>
+              {row("PBT", yrs.map((r) => inr(r.pbt)))}
+              <tr>
+                <th scope="row">Tax rate (%)</th>
+                <td className="vs-in">{single("tax", "Tax rate", defs.tax)}</td>
+                <td colSpan={4} />
+              </tr>
+              {row("India PAT", yrs.map((r) => inr(r.pat)), sotp?.inputs ? inr(sotp.inputs.ttmCorePatCr) : "", true)}
+              {row("India EPS (₹)", yrs.map((r) => inr(r.pat / shares, 2)))}
+            </tbody>
+          </table>
+          <p className="aa-note" style={{ padding: "8px 0 4px" }}>
+            India opex (excl. D&amp;A) TTM Sep-26 ₹{inr(defs.opex0)} Cr, grown at the increase each year. No other income or international in India PAT.
+            Grey defaults are the workbook&apos;s.
+          </p>
+        </div>
+      )}
+
+      {tab === "intl" && (
+        <div className="ms-wrap" style={{ paddingTop: 10 }}>
+          <table className="ms-t">
+            {head}
+            <tbody>
+              <tr>
+                <th scope="row">International revenue base (₹ Cr)</th>
+                <td className="vs-in">{single("intlBase", "International revenue TTM", defs.intlBase)}</td>
+                <td colSpan={4} style={{ textAlign: "left", color: "var(--pl-color-text-muted)", fontSize: 11 }}>
+                  reported, four quarters to {intlTtm().to}: Ascent, SEA, GIFT and other international
+                </td>
+              </tr>
+              <tr>
+                <th scope="row">Growth (% a year)</th>
+                <td className="vs-in">{fixed("intlG", "International growth")}</td>
+                <td colSpan={4} />
+              </tr>
+              <tr>
+                <th scope="row">EV / Sales (x)</th>
+                <td className="vs-in">{fixed("intlEvs", "International EV / Sales")}</td>
+                <td colSpan={4} />
+              </tr>
+              {row("International revenue", build.intl.map((r) => inr(r.rev)), inr(build.intlBase))}
+              {row("International value", build.intl.map((r) => inr(r.value)), "", true)}
+            </tbody>
+          </table>
+          <table className="vs-t" style={{ marginTop: 12 }}>
+            <thead>
+              <tr>
+                <th scope="col">
+                  {fy}E · CMP ₹{inr(cmp)}
+                </th>
+                <th scope="col" className="vs-bear">
+                  Bear
+                </th>
+                <th scope="col" className="vs-base">
+                  Base
+                </th>
+                <th scope="col" className="vs-bull">
+                  Bull
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row">India PAT (₹ Cr)</th>
+                {pe.map((_, i) => (
+                  <td key={i}>{inr(y.pat)}</td>
+                ))}
+              </tr>
+              <tr>
+                <th scope="row">India P/E (x) · set in Target Price</th>
+                {pe.map((x, i) => (
+                  <td key={i}>{x.toFixed(1)}</td>
+                ))}
+              </tr>
+              <tr>
+                <th scope="row">India value</th>
+                {india.map((v, i) => (
+                  <td key={i}>{inr(v)}</td>
+                ))}
+              </tr>
+              <tr>
+                <th scope="row">+ International value</th>
+                {pe.map((_, i) => (
+                  <td key={i}>{inr(iy.value)}</td>
+                ))}
+              </tr>
+              <tr>
+                <th scope="row">+ Net cash</th>
+                {pe.map((_, i) => (
+                  <td key={i} className={i === 1 ? "vs-in" : undefined}>
+                    {i === 1 ? single("netCash", "Net cash", defs.netCash) : inr(build.netCash)}
+                  </td>
+                ))}
+              </tr>
+              <tr className="vs-strong">
+                <th scope="row">Equity value</th>
+                {equity.map((v, i) => (
+                  <td key={i}>{inr(v)}</td>
+                ))}
+              </tr>
+              <tr>
+                <th scope="row">Per share {fy} (÷ {inr(shares, 2)} Cr)</th>
+                {perShare.map((v, i) => (
+                  <td key={i}>{inr(v)}</td>
+                ))}
+              </tr>
+              <tr className="vs-strong">
+                <th scope="row">Target price FY27 ({discTxt})</th>
+                {at27.map((v, i) => (
+                  <td key={i}>{inr(v)}</td>
+                ))}
+              </tr>
+              <tr className="vs-up">
+                <th scope="row">Upside</th>
+                {at27.map((v, i) => (
+                  <td key={i}>
+                    <Chg v={v / cmp - 1} />
+                  </td>
+                ))}
+              </tr>
+              <tr>
+                <th scope="row">of which International (₹ / share, FY27)</th>
+                {pe.map((_, i) => (
+                  <td key={i}>{inr(disc(iy.value / shares))}</td>
+                ))}
+              </tr>
+            </tbody>
+          </table>
+          <p className="aa-note" style={{ padding: "8px 0 4px" }}>
+            International is a static revenue line: TTM to Sep-26 × (1 + growth)<sup>0.5</sup> for FY27E, then a full year each, × EV / Sales. The 3x
+            default is a placeholder; set it to your view. Net cash ₹{inr(defs.netCash)} Cr is the workbook placeholder (other long-term liabilities were ₹814
+            Cr at FY26, possibly debt-like). The Target Price table carries India as the &quot;India P/E&quot; method and International as the ++ line.
+          </p>
+        </div>
+      )}
+
+      {wb && (
+        <p className="aa-note" style={{ padding: "4px 12px 12px" }}>
+          Workbook check ({sotp?.source.sheet}, revision {sotp?.source.revision ?? "—"}, synced {synced ?? "—"}): core PAT FY28 ₹{inr(wb.KFin_CorePAT_FY28)} Cr /
+          FY29 ₹{inr(wb.KFin_CorePAT_FY29)} Cr; this build ₹{inr(yrs[1].pat)} Cr / ₹{inr(yrs[2].pat)} Cr.{" "}
+          <a href={sotp!.source.artifact} target="_blank" rel="noreferrer">
+            Open the workbook
+          </a>
+          .
         </p>
       )}
-      <div className="nt-body">
-        <b>Open items</b>
-        <ul style={{ margin: "4px 0 0", paddingLeft: 20 }}>
-          <li>
-            <b>Net cash ₹{i ? inr(i.netCashCr) : "600"} Cr is a placeholder.</b> Other long-term liabilities rose to ₹814 Cr at FY26, possibly deferred
-            consideration or a put on the rest of Ascent, which would be debt-like and cut the fair value.
-          </li>
-          <li>
-            <b>{i ? `${i.peLow}–${i.peHigh}x` : "40–45x"} is at the top of the street:</b> above JPM (31.5x EV/NOPLAT) and in line with Nuvama (~40.7x FY28 P/E).
-          </li>
-          <li>
-            The workbook prices KFintech at ₹{inr(v.KFin_Price)} (market-cap input); the live price is ₹{inr(price, 2)}, so its implied P/E and upside differ
-            from the live rows above.
-          </li>
-          <li>
-            Values are read from the workbook by named range and synced into the dashboard; they update when the workbook is re-synced, not live. Workbook:{" "}
-            <a href={sotp.source.artifact} target="_blank" rel="noreferrer">
-              {sotp.source.sheet}
-            </a>
-            .
-          </li>
-        </ul>
-      </div>
     </section>
   );
 }

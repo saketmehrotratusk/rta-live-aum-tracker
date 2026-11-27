@@ -1,6 +1,7 @@
 // Valuation Model inputs, saved for everyone in Supabase (app_settings "valuation.<COMPANY>").
 // Shared by the browser (initial state, Save) and the server (validation before storing).
 import { RANGES, type Range } from "./stats";
+import { DEFAULT_BUILD, parseBuild, type BuildIn } from "./kfinBuild";
 
 /** Bear / Base / Bull; null = not typed (Bear/Bull follow Base, Base uses the default). */
 export type Trio = [number | null, number | null, number | null];
@@ -19,7 +20,8 @@ export interface ValInputs {
   shares: number | null; // crore shares
   pe: Trio; // target PE (null = band default)
   ps: Trio; // target Mcap / Sales (null = band default)
-  corePe: Trio; // KFintech core P/E on workbook core PAT (null = workbook low / mid / high)
+  corePe: Trio; // KFintech India P/E on the SOTP build's India PAT (null = workbook low / mid / high)
+  build: BuildIn; // KFintech SOTP build inputs (India AUM / yield / opex, International)
   d27: number; // discount % FY27 (FY28 target -> FY27)
   dYr: number; // discount rate % a year (FY29 / FY30 target -> FY27, compounded)
   d26: number; // discount % FY26
@@ -76,6 +78,7 @@ export const DEFAULT_VALUATION: ValuationConfig = {
     pe: [null, null, null],
     ps: [null, null, null],
     corePe: [null, null, null],
+    build: DEFAULT_BUILD,
     d27: 20,
     dYr: 18,
     d26: 10,
@@ -111,6 +114,8 @@ export function parseValuation(v: unknown): ValuationConfig | null {
   const pat29 = opt(i.pat29), rev29 = opt(i.rev29), pat30 = opt(i.pat30), rev30 = opt(i.rev30);
   const corePe = i.corePe === undefined ? blank : trio(i.corePe, 0, 1000);
   if (!corePe) return null;
+  const build = parseBuild(i.build);
+  if (!build) return null;
   const year = i.year === undefined ? 28 : TARGET_YEARS.find((y) => y === i.year);
   const dYr = i.dYr === undefined ? 18 : numIn(i.dYr, -50, 100);
   if (!pat29 || !rev29 || !pat30 || !rev30 || !year || dYr == null) return null;
@@ -148,7 +153,7 @@ export function parseValuation(v: unknown): ValuationConfig | null {
     }
   }
   return {
-    inputs: { year, pat, rev, pat29, rev29, pat30, rev30, shares, pe, ps, corePe, d27, dYr, d26 },
+    inputs: { year, pat, rev, pat29, rev29, pat30, rev30, shares, pe, ps, corePe, build, d27, dYr, d26 },
     weights: weights as ValWeights,
     methods: methods as ValMethods,
     bandRange,
