@@ -53,6 +53,7 @@ export const blankBroker = (name: string): Broker => ({ name, rev: [null, null, 
 export const DEFAULT_BROKERS: Broker[] = [blankBroker("Motilal Oswal"), blankBroker("360 ONE")];
 
 export interface ValuationConfig {
+  sdOwn: SdLevels | null; // this RTA's own SD levels; null = follow the shared default
   inputs: ValInputs;
   brokers: Broker[];
   weights: ValWeights;
@@ -64,6 +65,25 @@ export interface SavedValuation extends ValuationConfig {
 }
 
 export const TODAY_DAYS = [0, 5, 10, 20];
+
+// SD levels (same framework as the AMC dashboard): Base = mean + base·SD, Bear / Bull = Base ∓ spread·SD.
+// Applied to the Ratio method and the grey PE / Mcap / Sales band multiples. Each RTA can have its own levels
+// (sdOwn in its valuation config); otherwise it follows the shared default (app_settings "valuation.sd_default").
+export interface SdLevels {
+  base: number;
+  spread: number;
+}
+export const SD_BASES = [1, 0.5, 0, -0.5, -1, -1.5];
+export const SD_SPREADS = [0.5, 1, 1.5, 2];
+export const DEFAULT_SD: SdLevels = { base: 0, spread: 1 };
+export const sdTrio = (l: SdLevels): [number, number, number] => [l.base - l.spread, l.base, l.base + l.spread];
+export const sdText = (k: number) => (k === 0 ? "Mean" : `${k > 0 ? "+" : "−"}${Math.abs(k)} SD`);
+export const sdLevelsText = (l: SdLevels) => sdTrio(l).map(sdText).join(" / ");
+export function parseSd(v: unknown): SdLevels | null {
+  if (!v || typeof v !== "object") return null;
+  const o = v as Record<string, unknown>;
+  return SD_BASES.includes(o.base as number) && SD_SPREADS.includes(o.spread as number) ? { base: o.base as number, spread: o.spread as number } : null;
+}
 
 export const DEFAULT_VALUATION: ValuationConfig = {
   inputs: {
@@ -87,6 +107,7 @@ export const DEFAULT_VALUATION: ValuationConfig = {
   methods: { ratioRange: "3Y", ratioMa: 10, ratioToday: 0, fitRange: "3Y", fitMa: 10, fitToday: 0 },
   bandRange: "3Y",
   brokers: DEFAULT_BROKERS,
+  sdOwn: null,
 };
 
 const numIn = (v: unknown, lo: number, hi: number): number | null | undefined => {
@@ -139,6 +160,8 @@ export function parseValuation(v: unknown): ValuationConfig | null {
   if (Object.values(methods).some((x) => x == null)) return null;
   const bandRange = rng(o.bandRange);
   if (!bandRange) return null;
+  const sdOwn = o.sdOwn == null ? null : parseSd(o.sdOwn);
+  if (o.sdOwn != null && !sdOwn) return null;
   // brokers added later: configs saved before them get the default list
   let brokers: Broker[] | null = DEFAULT_BROKERS;
   if (o.brokers !== undefined) {
@@ -158,6 +181,7 @@ export function parseValuation(v: unknown): ValuationConfig | null {
     methods: methods as ValMethods,
     bandRange,
     brokers,
+    sdOwn,
   };
 }
 

@@ -6,7 +6,7 @@ import aumInputs from "@/data/aum_inputs.json";
 import { buildAumDaily } from "./aumModel";
 import type { AumRow, Dataset } from "./data";
 import { BUILTIN_VIEW, parseView, type SavedView } from "./view";
-import { DEFAULT_VALUATION, parseValuation, type SavedValuation } from "./valuation";
+import { DEFAULT_SD, DEFAULT_VALUATION, parseSd, parseValuation, type SavedValuation, type SdLevels } from "./valuation";
 import { DEFAULT_MARKET_SHARE, parseMarketShare, type SavedMarketShare } from "./marketShare";
 import { DEFAULT_FORECAST, parseForecast, type SavedForecast } from "./forecast";
 
@@ -160,6 +160,16 @@ export async function loadValuation(companyKey = "CAMS"): Promise<SavedValuation
   const v = parseValuation(data?.value);
   const at = (data?.value as { savedAt?: unknown } | undefined)?.savedAt;
   return v ? { ...v, savedAt: typeof at === "string" ? at : null } : { ...DEFAULT_VALUATION, savedAt: null };
+}
+
+/** Shared default SD levels for the Valuation Model (RTAs without their own levels follow it). */
+export async function loadSdDefault(): Promise<SdLevels> {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+  if (!url || !key) return DEFAULT_SD;
+  const sb = createClient(url, key, { auth: { persistSession: false } });
+  const { data } = await sb.from("app_settings").select("value").eq("key", "valuation.sd_default").maybeSingle();
+  return parseSd(data?.value) ?? DEFAULT_SD;
 }
 
 export async function loadMarketShare(): Promise<SavedMarketShare> {

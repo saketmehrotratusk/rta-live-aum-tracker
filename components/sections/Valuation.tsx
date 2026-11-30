@@ -5,7 +5,7 @@ import KfinSotpPanel from "./KfinSotp";
 import { useEffect, useMemo, useState, type SetStateAction } from "react";
 import type { Dataset, Joined } from "@/lib/data";
 import { computeFit } from "@/lib/fit";
-import { blankBroker, MAX_BROKERS, sameValuation, TARGET_YEARS, type Broker, type SavedValuation, type TargetYear, type Trio, type ValInputs, type ValMethods, type ValuationConfig, type ValWeights } from "@/lib/valuation";
+import { blankBroker, MAX_BROKERS, sameValuation, SD_BASES, SD_SPREADS, sdLevelsText, sdText, sdTrio, TARGET_YEARS, type SdLevels, type Broker, type SavedValuation, type TargetYear, type Trio, type ValInputs, type ValMethods, type ValuationConfig, type ValWeights } from "@/lib/valuation";
 import { fmtShort, inr, mean, rangeStart, sd, type Range } from "@/lib/stats";
 import { BAND_COLORS, BandChart } from "../charts";
 import { Band, Chg, RangeButtons, Seg } from "../ui";
@@ -49,7 +49,15 @@ export default function Valuation({
   onSaved,
   projected,
   sotp,
+  sdDef,
+  sdDefSaved,
+  setSdDef,
+  onSdDefSaved,
 }: {
+  sdDef: SdLevels; // shared default SD levels (working copy)
+  sdDefSaved: SdLevels;
+  setSdDef: (l: SdLevels) => void;
+  onSdDefSaved: (l: SdLevels) => void;
   sotp?: KfinSotp | null; // KFintech core SOTP (workbook named ranges); null / absent for CAMS
   ds: Dataset;
   all: Joined[];
@@ -74,19 +82,29 @@ export default function Valuation({
   const setW = (v: SetStateAction<Weights>) => setCfg((c) => ({ ...c, weights: apply(v, c.weights) }));
   const ms = cfg.methods;
   const setMs = (v: SetStateAction<MethodSettings>) => setCfg((c) => ({ ...c, methods: apply(v, c.methods) }));
-  const dirty = !sameValuation(cfg, saved);
+  // SD levels (AMC dashboard framework): this RTA's own, else the shared default
+  const sdDefDirty = sdDef.base !== sdDefSaved.base || sdDef.spread !== sdDefSaved.spread;
+  const dirty = !sameValuation(cfg, saved) || sdDefDirty;
+  const lv = cfg.sdOwn ?? sdDef;
+  const [kBear, kBase, kBull] = sdTrio(lv);
+  const ks = [kBear, kBase, kBull];
+  const [sdMode, setSdMode] = useState<"own" | "all">("own");
+  const shown = sdMode === "own" ? lv : sdDef;
+  const setLevels = (patch: Partial<SdLevels>) =>
+    sdMode === "own" ? setCfg((c) => ({ ...c, sdOwn: { ...(c.sdOwn ?? sdDef), ...patch } })) : setSdDef({ ...sdDef, ...patch });
   const [saving, setSaving] = useState(false);
   const [saveMsg, setSaveMsg] = useState<string | null>(null);
   const cfgKey = JSON.stringify(cfg);
-  useEffect(() => setSaveMsg(null), [cfgKey]);
+  useEffect(() => setSaveMsg(null), [cfgKey, sdDef]);
   async function save() {
     setSaving(true);
     setSaveMsg(null);
     try {
-      const r = await fetch("/api/valuation", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ company: ds.company.key, config: cfg }) });
+      const r = await fetch("/api/valuation", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ company: ds.company.key, config: cfg, ...(sdDefDirty ? { sdDefault: sdDef } : {}) }) });
       const j = await r.json();
       if (!r.ok) throw new Error(j.error ?? "Save failed");
       onSaved(j as SavedValuation);
+      if (j.sdDefault) onSdDefSaved(j.sdDefault as SdLevels);
       setSaveMsg("Saved for everyone");
     } catch (e) {
       setSaveMsg(e instanceof Error ? e.message : "Save failed");
@@ -99,8 +117,6 @@ export default function Valuation({
     : null;
   const peBand = useMemo(() => bandStats(ds, "pe", bandRange), [ds, bandRange]);
   const psBand = useMemo(() => bandStats(ds, "ps", bandRange), [ds, bandRange]);
-  const pe3 = useMemo(() => bandStats(ds, "pe", "3Y"), [ds]);
-  const ps3 = useMemo(() => bandStats(ds, "ps", "3Y"), [ds]);
 
   // Target year: FY28 (default), FY29 or FY30. Each year keeps its own PAT / revenue estimates.
   const year = inp.year;
@@ -121,8 +137,9 @@ export default function Valuation({
   const patArr = [patIn[0] ?? patBase, patBase, patIn[2] ?? patBase];
   const revArr = [revIn[0] ?? revBase, revBase, revIn[2] ?? revBase];
   const shares = inp.shares ?? Number(ttmShares.toFixed(2));
-  const peBandDef: [number, number, number] = [pe3.m - pe3.s, pe3.m, pe3.m + pe3.s];
-  const psBandDef: [number, number, number] = [ps3.m - ps3.s, ps3.m, ps3.m + ps3.s];
+  // grey multiples: the chart band (its window) at the SD levels
+  const peBandDef = ks.map((k) => peBand.m + k * peBand.s) as [number, number, number];
+  const psBandDef = ks.map((k) => psBand.m + k * psBand.s) as [number, number, number];
   const peX = inp.pe.map((v, i) => v ?? peBandDef[i]);
   const psX = inp.ps.map((v, i) => v ?? psBandDef[i]);
   // Target year -> FY27: FY28 uses the one-year FY27 discount; FY29 / FY30 compound the yearly rate over 2 / 3 years.
@@ -142,7 +159,7 @@ export default function Valuation({
   const bFit = useMemo(() => computeFit(all, { range: ms.fitRange, ma: ms.fitMa, aumOnly: true, corr: "levels" }), [all, ms.fitRange, ms.fitMa]);
   const rAum = todayAum(ms.ratioToday);
   const bAum = todayAum(ms.fitToday);
-  const ratioT = rFit ? [-1, 0, 1].map((k) => (rFit.ratioMean + k * rFit.ratioSd) * rAum) : [null, null, null];
+  const ratioT = rFit ? ks.map((k) => (rFit.ratioMean + k * rFit.ratioSd) * rAum) : [null, null, null];
   const fitT = bFit ? [0.9, 1, 1.1].map((k) => bFit.a + bFit.b * bAum * k) : [null, null, null];
   const pe27 = peT.map((v) => (v == null ? null : disc(v)));
   const ps27 = psT.map((v) => (v == null ? null : disc(v)));
@@ -152,7 +169,7 @@ export default function Valuation({
     {
       key: "ratio",
       name: "Ratio",
-      note: `Price ÷ ${ms.ratioMa}D-avg industry ${basisUnit} (${ms.ratioRange}, ${rFit?.n ?? 0} sessions): −1 SD / Mean / +1 SD × today's AUM (₹${inr(rAum)} Cr)`,
+      note: `Price ÷ ${ms.ratioMa}D-avg industry ${basisUnit} (${ms.ratioRange}, ${rFit?.n ?? 0} sessions): ${sdLevelsText(lv)} × today's AUM (₹${inr(rAum)} Cr)`,
       vals: ratioT,
     },
     {
@@ -481,7 +498,7 @@ export default function Valuation({
               {fromModel.rev && <>; revenue from the Annual Predictor (₹{inr(proj?.rev)} Cr)</>}
             </>
           )}{" "}
-          until typed; clear a typed Base to go back to it. Grey PE and Mcap / Sales multiples are the chart&apos;s 3Y −1 SD / Mean / +1 SD; type to override, clear to go back to the
+          until typed; clear a typed Base to go back to it. Grey PE and Mcap / Sales multiples are the chart band ({bandRange}) at the SD levels set in Target Price ({sdLevelsText(lv)}); type to override, clear to go back to the
           band. Upsides use the last close.
         </p>
       </section>
@@ -832,6 +849,77 @@ export default function Valuation({
               </tr>
             </thead>
             <tbody>
+              <tr className="vm-grp">
+                <td colSpan={4}>SD levels · all methods</td>
+              </tr>
+              <tr>
+                <th scope="row">
+                  Apply to <small>this RTA&apos;s own levels, or the default the others follow</small>
+                </th>
+                <td colSpan={3}>
+                  <div className="vm-seg" role="group" aria-label="SD levels apply to">
+                    {(
+                      [
+                        ["own", ds.company.key === "KFINTECH" ? "KFintech" : "CAMS"],
+                        ["all", "All RTAs (default)"],
+                      ] as const
+                    ).map(([v, l]) => (
+                      <button key={v} type="button" aria-pressed={sdMode === v} onClick={() => setSdMode(v)}>
+                        {l}
+                      </button>
+                    ))}
+                  </div>
+                </td>
+              </tr>
+              <tr>
+                <th scope="row">
+                  Base <small>SD from the mean</small>
+                </th>
+                <td colSpan={3}>
+                  <select className="vm-sel" aria-label="Base SD level" value={shown.base} onChange={(e) => setLevels({ base: Number(e.target.value) })}>
+                    {SD_BASES.map((b) => (
+                      <option key={b} value={b}>
+                        {sdText(b)}
+                      </option>
+                    ))}
+                  </select>
+                </td>
+              </tr>
+              <tr>
+                <th scope="row">
+                  Bear / Bull <small>± SD around Base</small>
+                </th>
+                <td colSpan={3}>
+                  <select className="vm-sel" aria-label="Bear / Bull spread (SD)" value={shown.spread} onChange={(e) => setLevels({ spread: Number(e.target.value) })}>
+                    {SD_SPREADS.map((x) => (
+                      <option key={x} value={x}>
+                        ± {x} SD
+                      </option>
+                    ))}
+                  </select>{" "}
+                  <small>{sdLevelsText(shown)}</small>
+                </td>
+              </tr>
+              <tr className="vm-ro">
+                <td colSpan={4}>
+                  <small>
+                    {sdMode === "own"
+                      ? cfg.sdOwn
+                        ? `${ds.company.key === "KFINTECH" ? "KFintech" : "CAMS"} has its own levels (${sdLevelsText(cfg.sdOwn)}); the default is ${sdLevelsText(sdDef)}. `
+                        : `${ds.company.key === "KFINTECH" ? "KFintech" : "CAMS"} follows the default (${sdLevelsText(sdDef)}); changing the levels here gives it its own. `
+                      : `The default for every RTA without its own levels (${sdLevelsText(sdDef)}). `}
+                    Applies to the Ratio method and the grey PE / Mcap / Sales multiples; Best fit stays at today&apos;s AUM −10% / as is / +10%. Saved for everyone with Save.
+                  </small>
+                  {sdMode === "own" && cfg.sdOwn && (
+                    <>
+                      {" "}
+                      <button type="button" className="rounded-md border px-2 py-0.5 text-xs" onClick={() => setCfg((c) => ({ ...c, sdOwn: null }))}>
+                        Back to default
+                      </button>
+                    </>
+                  )}
+                </td>
+              </tr>
               <tr className="vm-grp">
                 <td colSpan={4}>Ratio</td>
               </tr>
