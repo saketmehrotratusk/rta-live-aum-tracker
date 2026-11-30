@@ -33,8 +33,6 @@ function GrowthBlock({ c, title, chgLabel, list, rows, setRow }: { c: RtaKey; ti
     <tbody className="pl-sec">
       <tr className="pl-hdr">
         <th scope="col">{title}</th>
-        <th scope="col">Industry</th>
-        <th scope="col">{chgLabel}</th>
         <th scope="col">{NAME[c]}</th>
         <th scope="col">{chgLabel}</th>
         <th scope="col">{NAME[c]} share</th>
@@ -53,8 +51,6 @@ function GrowthBlock({ c, title, chgLabel, list, rows, setRow }: { c: RtaKey; ti
                 ))}
               </select>
             </td>
-            <td><span className="pl-num">{lc(r.ind)}</span></td>
-            <td className="pl-c-chg">{!cur && <Chg v={base.ind / r.ind - 1} />}</td>
             <td><span className="pl-num">{lc(v.aum)}</span></td>
             <td className="pl-c-chg">{!cur && <Chg v={b.aum / v.aum - 1} />}</td>
             <td><span className="pl-num">{p1(v.share)}</span></td>
@@ -167,10 +163,7 @@ export default function MarketShare({ company: c, camsShare, aum }: { company: R
             <thead>
               <tr>
                 <th scope="col">Quarter</th>
-                <th scope="col">Industry (AMFI)</th>
-                <th scope="col">QoQ</th>
-                <th scope="col">YoY</th>
-                <th scope="col">{c === "CAMS" ? "CAMS (MOFSL)" : "KFintech (industry − CAMS)"}</th>
+                <th scope="col">{c === "CAMS" ? "CAMS (MOFSL)" : "KFintech AAUM"}</th>
                 <th scope="col">QoQ</th>
                 <th scope="col">YoY</th>
                 <th scope="col">{NAME[c]} share</th>
@@ -181,14 +174,10 @@ export default function MarketShare({ company: c, camsShare, aum }: { company: R
             <tbody>
               {NEW_FIRST_Q.map((r, i) => {
                 const q1 = NEW_FIRST_Q[i + 1], y1 = NEW_FIRST_Q[i + 4];
-                const g = (k: "ind", p?: P) => (p ? <Chg v={r[k] / p[k] - 1} /> : null);
                 const v = pick(r, c), gq = q1 ? <Chg v={v.aum / pick(q1, c).aum - 1} /> : null, gy = y1 ? <Chg v={v.aum / pick(y1, c).aum - 1} /> : null;
                 return (
                   <tr key={r.key} className={i === 0 ? "is-cur" : undefined}>
                     <th scope="row">{r.label}</th>
-                    <td>{lc(r.ind)}</td>
-                    <td>{g("ind", q1)}</td>
-                    <td>{g("ind", y1)}</td>
                     <td>{lc(v.aum)}</td>
                     <td>{gq}</td>
                     <td>{gy}</td>
