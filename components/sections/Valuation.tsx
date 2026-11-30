@@ -355,7 +355,7 @@ export default function Valuation({
   const Bands = ({ b, label }: { b: ReturnType<typeof bandStats>; label: string }) => (
     <div className="space-y-2 rounded-lg border bg-card p-4">
       <p className="text-center text-sm text-foreground/80">
-        {ds.company.name} | {label} – {bandRange === "All" ? "since listing" : `last ${bandRange}`} ({fmtShort(b.start)} to {fmtShort(ds.asOf)})
+        {ds.company.name} | {label} – {bandRange === "All" ? "since listing" : bandRange === "Jan-23" ? "since Jan-23" : `last ${bandRange}`} ({fmtShort(b.start)} to {fmtShort(ds.asOf)})
       </p>
       <div className="flex flex-wrap justify-center gap-1.5">
         <span className="rounded-full px-2.5 py-0.5 text-xs tabular-nums text-white" style={{ backgroundColor: "rgb(31, 42, 92)" }}>

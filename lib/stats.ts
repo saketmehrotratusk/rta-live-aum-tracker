@@ -1,10 +1,14 @@
 // Pure maths + formatting helpers shared by every analytics section.
 
-export type Range = "3M" | "6M" | "1Y" | "2Y" | "3Y" | "All";
-export const RANGES: Range[] = ["3M", "6M", "1Y", "2Y", "3Y", "All"];
-const RANGE_MONTHS: Record<Range, number | null> = { "3M": 3, "6M": 6, "1Y": 12, "2Y": 24, "3Y": 36, All: null };
+export type Range = "3M" | "6M" | "1Y" | "2Y" | "3Y" | "Jan-23" | "All";
+export const RANGES: Range[] = ["3M", "6M", "1Y", "2Y", "3Y", "Jan-23", "All"];
+export const RANGE_LABEL: Record<Range, string> = { "3M": "3M", "6M": "6M", "1Y": "1Y", "2Y": "2Y", "3Y": "3Y", "Jan-23": "Since Jan-23", All: "All" };
+const RANGE_MONTHS: Record<Range, number | null> = { "3M": 3, "6M": 6, "1Y": 12, "2Y": 24, "3Y": 36, "Jan-23": null, All: null };
+// "Jan-23": a fixed start (KFintech listed 29 Dec 2022), so CAMS and KFintech cover the same window
+const RANGE_FROM: Partial<Record<Range, string>> = { "Jan-23": "2023-01-01" };
 
 export function rangeStart(last: string, range: Range): string | null {
+  if (RANGE_FROM[range]) return RANGE_FROM[range]!;
   const m = RANGE_MONTHS[range];
   if (m == null) return null;
   const d = new Date(last + "T00:00:00Z");

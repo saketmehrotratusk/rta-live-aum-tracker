@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import type { CorrMode, Fit, FitSettings } from "@/lib/fit";
 import { CORR_MODES } from "@/lib/fit";
 import { strength } from "@/lib/fit";
-import { pct, RANGES, type Range } from "@/lib/stats";
+import { pct, RANGE_LABEL, RANGES, type Range } from "@/lib/stats";
 
 export function Chg({ v, dp = 1 }: { v: number | null | undefined; dp?: number }) {
   if (v == null || !isFinite(v)) return null;
@@ -45,7 +45,7 @@ export function RangeButtons({ value, onChange, label = "Date range" }: { value:
     <div className="flex items-center gap-1" role="group" aria-label={label}>
       {RANGES.map((r) => (
         <button key={r} type="button" aria-pressed={value === r} className={value === r ? btnOn : btnOff} onClick={() => onChange(r)}>
-          {r}
+          {RANGE_LABEL[r]}
         </button>
       ))}
     </div>
@@ -69,7 +69,7 @@ export function Seg({ value, onChange, label }: { value: Range; onChange: (r: Ra
     <div className="vm-seg" role="group" aria-label={label}>
       {RANGES.map((r) => (
         <button key={r} type="button" aria-pressed={value === r} onClick={() => onChange(r)}>
-          {r}
+          {RANGE_LABEL[r]}
         </button>
       ))}
     </div>
