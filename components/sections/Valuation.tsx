@@ -364,7 +364,8 @@ export default function Valuation({
         <span className="rounded-full px-2.5 py-0.5 text-xs tabular-nums bg-muted text-foreground">Mean {b.m.toFixed(1)}x</span>
         <span className="rounded-full px-2.5 py-0.5 text-xs tabular-nums bg-muted text-foreground">{b.z.toFixed(2)} SD vs mean</span>
         <span className="rounded-full px-2.5 py-0.5 text-xs tabular-nums bg-muted text-foreground">
-          −2 SD {(b.m - 2 * b.s).toFixed(1)} · +2 SD {(b.m + 2 * b.s).toFixed(1)}
+          ±0.5 SD {(b.m - 0.5 * b.s).toFixed(1)}–{(b.m + 0.5 * b.s).toFixed(1)} · ±1 SD {(b.m - b.s).toFixed(1)}–{(b.m + b.s).toFixed(1)} · ±1.5 SD{" "}
+          {(b.m - 1.5 * b.s).toFixed(1)}–{(b.m + 1.5 * b.s).toFixed(1)} · ±2 SD {(b.m - 2 * b.s).toFixed(1)}–{(b.m + 2 * b.s).toFixed(1)}
         </span>
       </div>
       <div className="h-[340px] w-full">
@@ -378,14 +379,18 @@ export default function Valuation({
         {(
           [
             ["Average", BAND_COLORS.avg, ""],
+            ["SD+0.5", BAND_COLORS.p05, "border-dotted"],
             ["SD+1", BAND_COLORS.p1, "border-dashed"],
+            ["SD+1.5", BAND_COLORS.p15, "border-dotted"],
             ["SD+2", BAND_COLORS.p2, "border-dashed"],
+            ["SD-0.5", BAND_COLORS.m05, "border-dotted"],
             ["SD-1", BAND_COLORS.m1, "border-dashed"],
+            ["SD-1.5", BAND_COLORS.m15, "border-dotted"],
             ["SD-2", BAND_COLORS.m2, "border-dashed"],
           ] as const
         ).map(([l, c, d]) => (
           <span key={l} className="flex items-center gap-1.5">
-            <span className={`inline-block w-6 border-t-2 ${d}`} style={{ borderColor: c }} />
+            <span className="inline-block w-6 border-t-2" style={{ borderColor: c, borderTopStyle: d === "border-dotted" ? "dotted" : d === "border-dashed" ? "dashed" : "solid" }} />
             {l}
           </span>
         ))}

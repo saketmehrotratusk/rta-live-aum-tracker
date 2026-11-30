@@ -228,7 +228,7 @@ export function ScatterFit({ rows, a, b }: { rows: FitRow[]; a: number; b: numbe
   );
 }
 
-export const BAND_COLORS = { series: "#1f2a5c", avg: "#4b5563", p1: "#e07b26", p2: "#b22222", m1: "#7cad5b", m2: "#2f4f2f" };
+export const BAND_COLORS = { series: "#1f2a5c", avg: "#4b5563", p1: "#e07b26", p2: "#b22222", m1: "#7cad5b", m2: "#2f4f2f", p05: "#f2b27c", p15: "#cc5528", m05: "#b3d69c", m15: "#4f7a3c" };
 
 export function BandChart({ data, m, s, name }: { data: { d: string; v: number }[]; m: number; s: number; name: string }) {
   const lo = Math.min(m - 2.2 * s, ...data.map((x) => x.v));
@@ -247,6 +247,10 @@ export function BandChart({ data, m, s, name }: { data: { d: string; v: number }
         <ReferenceLine y={m + 2 * s} stroke={BAND_COLORS.p2} strokeWidth={2} strokeDasharray="8 6" />
         <ReferenceLine y={m - s} stroke={BAND_COLORS.m1} strokeWidth={2} strokeDasharray="8 6" />
         <ReferenceLine y={m - 2 * s} stroke={BAND_COLORS.m2} strokeWidth={2} strokeDasharray="8 6" />
+        <ReferenceLine y={m + 0.5 * s} stroke={BAND_COLORS.p05} strokeWidth={1.5} strokeDasharray="2 4" />
+        <ReferenceLine y={m + 1.5 * s} stroke={BAND_COLORS.p15} strokeWidth={1.5} strokeDasharray="2 4" />
+        <ReferenceLine y={m - 0.5 * s} stroke={BAND_COLORS.m05} strokeWidth={1.5} strokeDasharray="2 4" />
+        <ReferenceLine y={m - 1.5 * s} stroke={BAND_COLORS.m15} strokeWidth={1.5} strokeDasharray="2 4" />
         <Line dataKey="v" stroke={BAND_COLORS.series} strokeWidth={2.5} dot={false} isAnimationActive={false} />
       </LineChart>
     </ResponsiveContainer>
