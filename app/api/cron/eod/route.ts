@@ -3,6 +3,7 @@ import { requireCron } from "@/lib/server/auth";
 import { runEod } from "@/lib/server/eod";
 import { pullAmcAum } from "@/lib/server/amcAum";
 import { pullAmfiAaum } from "@/lib/server/amfiAaum";
+import { pullIndustryFlows } from "@/lib/server/industryFlows";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -17,7 +18,9 @@ export async function GET(req: Request) {
     const amc = await pullAmcAum("cron").catch((e) => ({ error: e instanceof Error ? e.message : String(e) }));
     // AMC-wise total AAUM (quarterly) from AMFI; upserts the latest quarter, harmless if unchanged.
     const aaum = await pullAmfiAaum("cron").catch((e) => ({ error: e instanceof Error ? e.message : String(e) }));
-    return NextResponse.json({ ...eod, amc, aaum });
+    // AMFI monthly SIP / net flows from the AMC tracker's public endpoint, for the Industry SIP section.
+    const flows = await pullIndustryFlows("cron").catch((e) => ({ error: e instanceof Error ? e.message : String(e) }));
+    return NextResponse.json({ ...eod, amc, aaum, flows });
   } catch (e) {
     return NextResponse.json({ error: e instanceof Error ? e.message : String(e) }, { status: 500 });
   }

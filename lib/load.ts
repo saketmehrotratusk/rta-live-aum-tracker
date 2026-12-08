@@ -6,6 +6,7 @@ import aumInputs from "@/data/aum_inputs.json";
 import { buildAumDaily } from "./aumModel";
 import type { AumRow, Dataset } from "./data";
 import { BUILTIN_VIEW, parseView, type SavedView } from "./view";
+import { parseStoredFlows, type IndustryFlows } from "./industryFlows";
 import { DEFAULT_SD, DEFAULT_VALUATION, DEFAULT_WEIGHTS, parseSd, parseValuation, parseWeightsDefault, type SavedValuation, type SdLevels, type WeightsDefault } from "./valuation";
 import { DEFAULT_MARKET_SHARE, parseMarketShare, type SavedMarketShare } from "./marketShare";
 import { DEFAULT_FORECAST, parseForecast, type SavedForecast } from "./forecast";
@@ -180,6 +181,16 @@ export async function loadWeightsDefault(): Promise<WeightsDefault> {
   const sb = createClient(url, key, { auth: { persistSession: false } });
   const { data } = await sb.from("app_settings").select("value").eq("key", "valuation.weights_default").maybeSingle();
   return parseWeightsDefault(data?.value) ?? DEFAULT_WEIGHTS;
+}
+
+/** AMFI industry monthly flows (SIP / net / bulk), stored by the daily cron from the AMC tracker's public endpoint. */
+export async function loadIndustryFlows(): Promise<IndustryFlows> {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+  if (!url || !key) return { points: [], syncedAt: null };
+  const sb = createClient(url, key, { auth: { persistSession: false } });
+  const { data } = await sb.from("app_settings").select("value").eq("key", "industry_monthly_flows").maybeSingle();
+  return parseStoredFlows(data?.value);
 }
 
 export async function loadMarketShare(): Promise<SavedMarketShare> {

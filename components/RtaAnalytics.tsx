@@ -21,6 +21,8 @@ import type { AmcAaum, AmcAumRow } from "@/lib/load";
 import Ratio from "./sections/Ratio";
 import Regression from "./sections/Regression";
 import Valuation from "./sections/Valuation";
+import IndustrySip from "./sections/IndustrySip";
+import type { IndustryFlows } from "@/lib/industryFlows";
 import { FitBar } from "./ui";
 import DebtRate from "./DebtRate";
 import { useLive } from "@/lib/useLive";
@@ -34,6 +36,15 @@ const NAV: { key: Section; label: string; icon: React.ReactNode; grey?: boolean 
       <>
         <rect x="3" y="4" width="18" height="16" />
         <path d="M3 9h18M3 14h18M9 4v16" />
+      </>
+    ),
+  },
+  {
+    key: "sip",
+    label: "Industry SIP",
+    icon: (
+      <>
+        <path d="M4 20h16M6 16v-3M10 16V9M14 16v-5M18 16V6" />
       </>
     ),
   },
@@ -109,6 +120,7 @@ const NAV: { key: Section; label: string; icon: React.ReactNode; grey?: boolean 
 
 const TITLES: Record<Section, string> = {
   summary: "AUM Summary",
+  sip: "Industry SIP",
   predictor: "AUM Predictor",
   share: "Market Share",
   yields: "Yields",
@@ -140,7 +152,9 @@ export default function RtaAnalytics({
   sotp,
   sdDefault,
   weightsDefault,
+  flows,
 }: {
+  flows: IndustryFlows;
   sotp: KfinSotp | null;
   sdDefault: SdLevels;
   weightsDefault: WeightsDefault;
@@ -371,6 +385,7 @@ export default function RtaAnalytics({
               />
             )}
 
+            {section === "sip" && <IndustrySip flows={flows} ds={ds} all={all} ma={s.ma} aumOnly={s.aumOnly} basisUnit={BASIS_UNIT[basis]} />}
             {section === "summary" && <AumSummary aum={ds.aum} asOf={ds.asOf} debtRate={ds.debtRate} isLive={isLive} />}
             {section === "ratio" && fit && <Ratio fit={fit} s={s} ticker={ds.company.ticker} basisUnit={BASIS_UNIT[basis]} priceNote={priceNote} />}
             {section === "regression" && fit && <Regression fit={fit} s={s} ticker={ds.company.ticker} modelledN={modelledN} priceNote={priceNote} />}

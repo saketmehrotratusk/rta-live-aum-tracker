@@ -1,13 +1,13 @@
 import RtaAnalytics from "@/components/RtaAnalytics";
 import SiteHeader from "@/components/SiteHeader";
-import { loadAmcAaum, loadAmcAum, loadDataset, loadDefaultView, loadForecast, loadKfinSotp, loadMarketShare, loadSdDefault, loadValuation, loadWeightsDefault } from "@/lib/load";
+import { loadAmcAaum, loadAmcAum, loadDataset, loadDefaultView, loadForecast, loadKfinSotp, loadMarketShare, loadSdDefault, loadValuation, loadWeightsDefault, loadIndustryFlows } from "@/lib/load";
 import { COMPANIES } from "@/lib/view";
 
 // Re-read Supabase at most every 5 minutes.
 export const revalidate = 300;
 
 export default async function Page() {
-  const [datasets, valuations, view, marketShare, forecast, amc, aaum, sotp, sdDefault, weightsDefault] = await Promise.all([
+  const [datasets, valuations, view, marketShare, forecast, amc, aaum, sotp, sdDefault, weightsDefault, flows] = await Promise.all([
     Promise.all(COMPANIES.map((c) => loadDataset(c))),
     Promise.all(COMPANIES.map((c) => loadValuation(c))),
     loadDefaultView(),
@@ -18,6 +18,7 @@ export default async function Page() {
     loadKfinSotp(),
     loadSdDefault(),
     loadWeightsDefault(),
+    loadIndustryFlows(),
   ]);
   const asOf = datasets.map((d) => d.asOf).sort().pop()!;
   return (
@@ -43,6 +44,7 @@ export default async function Page() {
               sotp={sotp}
               sdDefault={sdDefault}
               weightsDefault={weightsDefault}
+              flows={flows}
               valuations={Object.fromEntries(COMPANIES.map((c, i) => [c, valuations[i]]))}
             />
           </div>
