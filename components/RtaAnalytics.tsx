@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { BASES, BASIS_LABEL, BASIS_UNIT, joined, type Basis, type Dataset } from "@/lib/data";
 import { computeFit, type FitSettings } from "@/lib/fit";
 import { describeView, sameView, type CompanyKey, type DashboardView, type SavedView, type Section } from "@/lib/view";
-import type { SavedValuation, SdLevels, ValuationConfig } from "@/lib/valuation";
+import type { SavedValuation, SdLevels, ValuationConfig, WeightsDefault } from "@/lib/valuation";
 import type { SavedMarketShare } from "@/lib/marketShare";
 import type { SavedForecast } from "@/lib/forecast";
 import { projectYears } from "@/lib/projection";
@@ -139,9 +139,11 @@ export default function RtaAnalytics({
   aaum,
   sotp,
   sdDefault,
+  weightsDefault,
 }: {
   sotp: KfinSotp | null;
   sdDefault: SdLevels;
+  weightsDefault: WeightsDefault;
   datasets: Dataset[];
   defaultView: SavedView;
   valuations: Record<string, SavedValuation>;
@@ -166,6 +168,9 @@ export default function RtaAnalytics({
   // Shared default SD levels (RTAs without their own follow it): saved copy + working copy
   const [sdDefSaved, setSdDefSaved] = useState<SdLevels>(sdDefault);
   const [sdDef, setSdDef] = useState<SdLevels>(sdDefault);
+  // Shared default weights (Ratio / Best fit / PE / Mcap-Sales), same pattern
+  const [wDefSaved, setWDefSaved] = useState<WeightsDefault>(weightsDefault);
+  const [wDef, setWDef] = useState<WeightsDefault>(weightsDefault);
   const [msSaved, setMsSaved] = useState<SavedMarketShare>(marketShare);
   const [consol, setConsol] = useState(false); // Market Share only: CAMS + KFintech side by side
   const showConsol = consol && section === "share";
@@ -391,6 +396,13 @@ export default function RtaAnalytics({
                 sdDef={sdDef}
                 sdDefSaved={sdDefSaved}
                 setSdDef={setSdDef}
+                wDef={wDef}
+                wDefSaved={wDefSaved}
+                setWDef={setWDef}
+                onWDefSaved={(w) => {
+                  setWDefSaved(w);
+                  setWDef(w);
+                }}
                 onSdDefSaved={(l) => {
                   setSdDefSaved(l);
                   setSdDef(l);
