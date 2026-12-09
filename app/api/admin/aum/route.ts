@@ -14,8 +14,8 @@ export async function GET(req: Request) {
     const sb = supabaseAdmin();
     const [rate, first, last, n500last, n500count, daily] = await Promise.all([
       getDebtRate(),
-      sb.from("aum_anchors").select("month,ex_debt,debt_core").order("month").limit(1).maybeSingle(),
-      sb.from("aum_anchors").select("month,ex_debt,debt_core,snapshot_date").order("month", { ascending: false }).limit(1).maybeSingle(),
+      sb.from("aum_anchors").select("month,ex_debt,debt_total").order("month").limit(1).maybeSingle(),
+      sb.from("aum_anchors").select("month,ex_debt,debt_total,snapshot_date").order("month", { ascending: false }).limit(1).maybeSingle(),
       sb.from("index_closes").select("d,close,source").eq("index_key", NIFTY500_KEY).order("d", { ascending: false }).limit(1).maybeSingle(),
       sb.from("index_closes").select("d", { count: "exact", head: true }).eq("index_key", NIFTY500_KEY),
       sb.from("industry_aum_daily").select("d,ex_debt,debt,total,is_provisional").order("d", { ascending: false }).limit(1).maybeSingle(),

@@ -20,7 +20,7 @@ async function put(table: string, rows: object[], onConflict: string) {
 
 await put("aum_anchors", inp.anchors, "month");
 await put("index_closes", inp.nifty500.map((n: { d: string; close: number }) => ({ index_key: "NIFTY500", d: n.d, close: n.close, source: "nse" })), "index_key,d");
-const b = buildAumDaily(inp.anchors, inp.nifty500, inp.debt_growth_rate);
+const b = buildAumDaily(inp.anchors.map((a: { debt_total: number }) => ({ ...a, debt: a.debt_total })), inp.nifty500, inp.debt_growth_rate);
 const r2 = (x: number) => Math.round(x * 100) / 100;
 await put(
   "industry_aum_daily",

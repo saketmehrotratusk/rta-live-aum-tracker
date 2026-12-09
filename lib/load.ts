@@ -3,10 +3,12 @@ import { parseSotp, type KfinSotp } from "./sotp";
 import { createClient } from "@supabase/supabase-js";
 import raw from "@/data/cams.json";
 import aumInputs from "@/data/aum_inputs.json";
+import amfiAnchors from "@/data/amfi_anchors.json";
 import { buildAumDaily } from "./aumModel";
 import type { AumRow, Dataset } from "./data";
 import { BUILTIN_VIEW, parseView, type SavedView } from "./view";
 import { parseStoredFlows, type IndustryFlows } from "./industryFlows";
+import { parseStoredHistory, parseTrackerHistory, type AmcHistory } from "./amcHistory";
 import { DEFAULT_SD, DEFAULT_VALUATION, DEFAULT_WEIGHTS, parseSd, parseValuation, parseWeightsDefault, type SavedValuation, type SdLevels, type WeightsDefault } from "./valuation";
 import { DEFAULT_MARKET_SHARE, parseMarketShare, type SavedMarketShare } from "./marketShare";
 import { DEFAULT_FORECAST, parseForecast, type SavedForecast } from "./forecast";
@@ -37,7 +39,7 @@ const toAumRow = (r: {
 const localCams: Dataset = (() => {
   const c = raw as unknown as { company: Dataset["company"]; asOf: string; prices: Dataset["prices"] };
   const rate = aumInputs.debt_growth_rate;
-  const b = buildAumDaily(aumInputs.anchors, aumInputs.nifty500, rate);
+  const b = buildAumDaily(amfiAnchors.anchors.map((a) => ({ ...a, debt: a.debt_total })), aumInputs.nifty500, rate);
   return { company: c.company, asOf: c.asOf, prices: c.prices, aum: b.rows.map(toAumRow), debtRate: rate };
 })();
 
@@ -78,14 +80,14 @@ export async function loadDataset(companyKey = "CAMS"): Promise<Dataset & { sour
   let aumRows = aum;
   if (aum.some((r) => r.equity == null || r.ehs == null)) {
     const [anchors, closes] = await Promise.all([
-      fetchAll<Record<string, unknown>>((f, t) => sb.from("aum_anchors").select("month,ex_debt,debt_core,equity,hybrid,solution_oriented").order("month").range(f, t)),
+      fetchAll<Record<string, unknown>>((f, t) => sb.from("aum_anchors").select("month,ex_debt,debt_total,equity,hybrid,solution_oriented").order("month").range(f, t)),
       fetchAll<Record<string, unknown>>((f, t) => sb.from("index_closes").select("d,close").eq("index_key", "NIFTY500").order("d").range(f, t)),
     ]);
     const built = buildAumDaily(
       anchors.map((a) => ({
         month: String(a.month),
         ex_debt: Number(a.ex_debt),
-        debt_core: Number(a.debt_core),
+        debt: Number(a.debt_total),
         equity: Number(a.equity),
         hybrid: Number(a.hybrid),
         solution_oriented: Number(a.solution_oriented),
@@ -191,6 +193,28 @@ export async function loadIndustryFlows(): Promise<IndustryFlows> {
   const sb = createClient(url, key, { auth: { persistSession: false } });
   const { data } = await sb.from("app_settings").select("value").eq("key", "industry_monthly_flows").maybeSingle();
   return parseStoredFlows(data?.value);
+}
+
+/** AMC-wise daily equity AUM history, stored by the daily cron from the AMC tracker's public endpoint. */
+export async function loadAmcHistory(): Promise<AmcHistory | null> {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+  if (!url || !key) return null;
+  const sb = createClient(url, key, { auth: { persistSession: false } });
+  const { data } = await sb.from("app_settings").select("value").eq("key", "amc_equity_history").maybeSingle();
+  const stored = parseStoredHistory(data?.value);
+  if (stored) return stored;
+  // Not stored yet (before the first daily job): read the tracker's public history directly (read-only GET).
+  try {
+    const src = "https://amc-live-aum-tracker.vercel.app/api/aum-history-range";
+    const res = await fetch(`${src}?from=2022-01-01&to=${new Date().toISOString().slice(0, 10)}`, {
+      headers: { "User-Agent": "rta-live-aum-tracker (read-only)" },
+      next: { revalidate: 3600 },
+    });
+    return res.ok ? parseTrackerHistory(await res.json(), src) : null;
+  } catch {
+    return null;
+  }
 }
 
 export async function loadMarketShare(): Promise<SavedMarketShare> {

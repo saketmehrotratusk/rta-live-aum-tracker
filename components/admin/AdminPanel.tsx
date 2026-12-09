@@ -266,7 +266,7 @@ function EodCard({ secret, onRan }: { secret: string; onRan: () => void }) {
 interface AumInfo {
   rate: number;
   firstAnchor: { month: string } | null;
-  lastAnchor: { month: string; ex_debt: number; debt_core: number; snapshot_date: string } | null;
+  lastAnchor: { month: string; ex_debt: number; debt_total: number; snapshot_date: string } | null;
   nifty500: { last: { d: string; close: number; source: string } | null; count: number };
   latest: { d: string; ex_debt: number; debt: number; total: number; is_provisional: boolean } | null;
 }
@@ -350,7 +350,7 @@ function AumModelCard({ secret, onChange }: { secret: string; onChange: () => vo
     <Card title="Industry AUM model">
       <p className="text-sm text-muted-foreground">
         <b>Excl. debt</b> (equity + hybrid + solution-oriented + others) moves daily with NIFTY 500 between month-end anchors; the month&apos;s gap is phased in
-        evenly by trading day. <b>Debt</b> (excl. liquid and overnight) grows at the annual rate set on the dashboard, compounded by calendar day; the month-end gap to actual
+        evenly by trading day. <b>Debt</b> (incl. liquid and overnight) grows at the annual rate set on the dashboard, compounded by calendar day; the month-end gap to actual
         debt AUM is the month&apos;s net flow, phased in the same way. <b>Total</b> = excl. debt + debt. After the last month-end, both are provisional.
       </p>
       {info && (
@@ -364,7 +364,7 @@ function AumModelCard({ secret, onChange }: { secret: string; onChange: () => vo
                   {info.lastAnchor && (
                     <span className="text-muted-foreground">
                       {" "}
-                      (latest: excl. debt ₹{inr(Number(info.lastAnchor.ex_debt))} cr, debt ₹{inr(Number(info.lastAnchor.debt_core))} cr)
+                      (latest: excl. debt ₹{inr(Number(info.lastAnchor.ex_debt))} cr, debt incl. liquid & overnight ₹{inr(Number(info.lastAnchor.debt_total))} cr)
                     </span>
                   )}
                 </td>

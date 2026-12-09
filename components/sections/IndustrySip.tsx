@@ -301,7 +301,7 @@ export default function IndustrySip({ flows, ds, all, ma, aumOnly, basisUnit }: 
             <div className="space-y-1 border-t pt-3">
               <p className="text-sm font-medium">Ratio · {rta}</p>
               <p className="text-xs text-muted-foreground">
-                Price ÷ {ma}D-avg industry {basisUnit} ({aumOnly ? "raw price" : `${ma}D-avg price`}, the Ratio tab&apos;s toolbar) · month averages{n > 1 ? ` over ${n} months` : ""} · bands: Mean ±1 / ±2 SD of the months shown
+                Price ÷ {ma}D-avg {basisUnit} ({aumOnly ? "raw price" : `${ma}D-avg price`}, the Ratio tab&apos;s toolbar) · month averages{n > 1 ? ` over ${n} months` : ""} · bands: Mean ±1 / ±2 SD of the months shown
               </p>
               <p className="font-mono text-xs text-muted-foreground">vs {meta.unit} YoY: {corrTxt(calc.corr.ratio)}</p>
               <MonthBand data={calc.series.ratio} fmt={(v) => v.toExponential(2)} name="Ratio" />
