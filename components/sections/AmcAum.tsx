@@ -10,6 +10,7 @@ import { RTAS, type RtaKey } from "@/lib/quarterly";
 import { rtaShareFor } from "@/lib/rtaShare";
 import { fmtLong, fmtMonYY, fmtShort, fq, fy, inr, mean, pct, rangeStart, type Range } from "@/lib/stats";
 import { Band, Chg, Info, RangeButtons } from "../ui";
+import AumLedger from "./AumLedger";
 
 const btnOn = "rounded-md bg-foreground px-2 py-1 text-xs text-background";
 const btnOff = "rounded-md border px-2 py-1 text-xs text-muted-foreground hover:text-foreground";
@@ -156,6 +157,14 @@ export default function AmcAum({ hist, company, series }: { hist: AmcHistory | n
           </div>
         </div>
       </div>
+
+      <AumLedger
+        series={[
+          { key: "IND", title: "Industry", color: "#333", rows: cams.rows.map((r) => ({ d: r.d, v: r.ind })) },
+          { key: "CAMS", title: "CAMS", color: COL.CAMS, rows: cams.rows.map((r) => ({ d: r.d, v: r.v })), note: `Before ${fmtLong(cams.from)}: industry × CAMS reported equity share × ${cams.k.toFixed(3)} (no AMC-wise data).` },
+          { key: "KFINTECH", title: "KFintech", color: COL.KFINTECH, rows: cams.rows.map((r) => ({ d: r.d, v: r.ind - r.v })), note: "Industry − CAMS." },
+        ]}
+      />
 
       <section className="pl-panel" aria-label="Equity AUM by AMC">
         <Band title="Equity AUM by AMC" unit={`₹ Cr · live equity AUM (holdings × prices) of ${amcs.length} AMCs · ${qLbl} to date = ${fmtShort(q[0])} – ${fmtShort(lastD)} (${nQ} days)`} />
