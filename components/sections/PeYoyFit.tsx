@@ -50,9 +50,9 @@ export function lastNAvg(xs: (number | null)[], n: number): (number | null)[] {
   });
 }
 
-function ols(pairs: [number, number][]) {
+export function ols(pairs: [number, number][], minN = 10) {
   const n = pairs.length;
-  if (n < 10) return null;
+  if (n < minN) return null;
   let sx = 0, sy = 0;
   for (const [x, y] of pairs) {
     sx += x;
@@ -97,24 +97,63 @@ export default function PeYoyFit({
   rta: string;
 }) {
   const fitFor = useMemo(() => {
-    const cache = new Map<number, ReturnType<typeof build>>();
-    function build(k: number) {
+    const cache = new Map<number, FitPt[]>();
+    function build(k: number): FitPt[] {
       const yoy = aumYoy(rows, basis, k);
       const pe = smooth ? lastNAvg(peD, k) : peD;
-      const pts = rows
+      return rows
         .map((r, i) => ({ d: r.d, x: yoy[i] == null ? null : yoy[i]! * 100, y: pe[i] }))
-        .filter((p): p is { d: string; x: number; y: number } => p.d >= start && p.x != null && p.y != null);
-      const f = ols(pts.map((p) => [p.x, p.y]));
-      return { pts, f };
+        .filter((p): p is FitPt => p.d >= start && p.x != null && p.y != null);
     }
     return (k: number) => cache.get(k) ?? cache.set(k, build(k)).get(k)!;
   }, [rows, basis, peD, start, smooth]);
+  return (
+    <FitView
+      pts={fitFor(n)}
+      scan={AVG_DAYS.map((k) => ({ k, label: `${k}D`, r2: ols(fitFor(k).map((p) => [p.x, p.y]))?.r2 ?? null }))}
+      n={n}
+      onPickN={onPickN}
+      xLabel={`${basisLabel} YoY`}
+      unit="days"
+      scanLabel="Avg days"
+      peLbl={smooth ? `${n}-day avg PE` : "PE"}
+      basisNote={`${n}-day avg AUM${smooth ? ` and ${n}-day avg PE` : ", daily PE"}`}
+      rta={rta}
+    />
+  );
+}
 
-  const cur = fitFor(n);
-  const scan = AVG_DAYS.map((k) => ({ k, r2: fitFor(k).f?.r2 ?? null }));
-  const best = scan.reduce<{ k: number; r2: number } | null>((b, s) => (s.r2 != null && (!b || s.r2 > b.r2) ? { k: s.k, r2: s.r2 } : b), null);
+export type FitPt = { d: string; x: number; y: number };
 
-  if (!cur.f || !cur.pts.length) return <p className="aa-note">Not enough days with both PE and AUM YoY to fit.</p>;
+/** Fit card + Actual vs Model chart for paired (YoY %, PE) points; scan = R² per averaging length (click to use). */
+export function FitView({
+  pts,
+  scan,
+  n,
+  onPickN,
+  xLabel,
+  unit,
+  scanLabel,
+  peLbl,
+  basisNote,
+  rta,
+  minN = 10,
+}: {
+  pts: FitPt[];
+  scan: { k: number; label: string; r2: number | null }[];
+  n: number;
+  onPickN: (n: number) => void;
+  xLabel: string; // e.g. "Industry total AUM YoY"
+  unit: "days" | "months";
+  scanLabel: string; // "Avg days" | "Avg months"
+  peLbl: string;
+  basisNote: string;
+  rta: string;
+  minN?: number;
+}) {
+  const cur = { pts, f: ols(pts.map((p) => [p.x, p.y]), minN) };
+  const best = scan.reduce<{ k: number; label: string; r2: number } | null>((b, s) => (s.r2 != null && (!b || s.r2 > b.r2) ? { k: s.k, label: s.label, r2: s.r2 } : b), null);
+  if (!cur.f || !cur.pts.length) return <p className="aa-note">Not enough {unit} with both PE and {xLabel} to fit.</p>;
   const { a, b, r, r2 } = cur.f;
   const last = cur.pts[cur.pts.length - 1];
   const model = a * last.x + b;
@@ -126,9 +165,8 @@ export default function PeYoyFit({
   const ys = chart.flatMap((c) => [c.act, c.mod]);
   const lo = Math.floor(Math.min(...ys) / 2) * 2, hi = Math.ceil(Math.max(...ys) / 2) * 2;
   const months = chart.filter((x, i) => i === 0 || x.d.slice(0, 7) !== chart[i - 1].d.slice(0, 7));
-  const step = Math.max(1, Math.round(months.length / 18));
+  const step = Math.max(1, Math.round(months.length / (unit === "months" ? 9 : 14)));
   const ticks = months.filter((_, i) => i % step === 0).map((x) => x.d);
-  const peLbl = smooth ? `${n}-day avg PE` : "PE";
   const sgn = (v: number, dp: number) => `${v >= 0 ? "+" : "−"}${Math.abs(v).toFixed(dp)}`;
   const box = { border: "1px solid #eee", background: "#fafafa", padding: "14px 16px", flex: 1, minWidth: 180 } as React.CSSProperties;
 
@@ -137,7 +175,7 @@ export default function PeYoyFit({
       <div style={{ display: "flex", gap: 24, flexWrap: "wrap" }}>
         <div style={{ flex: "2 1 520px", minWidth: 0 }} className="space-y-2">
           <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-            PE vs {basisLabel} YoY · {rta}
+            PE vs {xLabel} · {rta}
           </p>
           <p style={{ display: "flex", alignItems: "baseline", gap: 12 }}>
             <span className="font-mono" style={{ fontSize: 28, fontWeight: 600 }}>
@@ -153,20 +191,19 @@ export default function PeYoyFit({
             <b style={{ color: gap < 0 ? "#137333" : "#b3261e" }}>
               {Math.abs(gap * 100).toFixed(2)}% {gap < 0 ? "below" : "above"}
             </b>{" "}
-            the line at today&apos;s {basisLabel} YoY of {last.x.toFixed(1)}%. Each 1% point of growth goes with {sgn(a, 2)}x of PE over these days.
+            the line at today&apos;s {xLabel} of {last.x.toFixed(1)}%. Each 1% point of growth goes with {sgn(a, Math.abs(a) >= 0.1 ? 2 : Math.abs(a) >= 0.01 ? 3 : 4)}x of PE over these {unit}.
           </p>
           <p className="font-mono text-sm" style={{ background: "#aab3bd", borderRadius: 6, padding: "8px 14px" }}>
             PE = {a.toFixed(4)} × YoY%[t] {b >= 0 ? "+" : "−"} {Math.abs(b).toFixed(2)}
           </p>
           <p className="font-mono text-xs text-muted-foreground">
-            n {cur.pts.length} days · fitted {fmtLong(cur.pts[0].d)} → {fmtLong(last.d)} · R² {r2.toFixed(2)}, r {r.toFixed(2)} (in-sample) · YoY in % points · {n}-day avg AUM
-            {smooth ? ` and ${n}-day avg PE` : ", daily PE"}
+            n {cur.pts.length} {unit} · fitted {fmtLong(cur.pts[0].d)} → {fmtLong(last.d)} · R² {r2.toFixed(2)}, r {r.toFixed(2)} (in-sample) · YoY in % points · {basisNote}
           </p>
           <p className="text-xs text-muted-foreground">
-            R² by Avg days on this window{best ? (
+            R² by {scanLabel} on this window{best ? (
               <>
                 {" "}
-                · best <b>{best.k}D</b> ({(best.r2 * 100).toFixed(1)}%)
+                · best <b>{best.label}</b> ({(best.r2 * 100).toFixed(1)}%)
               </>
             ) : null}{" "}
             · click to use
@@ -187,7 +224,7 @@ export default function PeYoyFit({
                   color: s.k === n ? "#fff" : "#333",
                 }}
               >
-                {s.k}D {s.r2 == null ? "—" : `${Math.round(s.r2 * 100)}%`}
+                {s.label} {s.r2 == null ? "—" : `${Math.round(s.r2 * 100)}%`}
               </button>
             ))}
           </div>
@@ -244,7 +281,7 @@ export default function PeYoyFit({
             </ComposedChart>
           </ResponsiveContainer>
         </div>
-        <div className="flex flex-wrap gap-x-5 gap-y-1 text-xs text-muted-foreground">
+        <div className="flex flex-wrap text-xs text-muted-foreground" style={{ columnGap: 20, rowGap: 4 }}>
           <span className="flex items-center gap-1.5">
             <span className="inline-block w-6 border-t-2" style={{ borderColor: C.actual }} /> Actual PE
           </span>
@@ -252,10 +289,10 @@ export default function PeYoyFit({
             <span className="inline-block w-6 border-t-2" style={{ borderColor: C.model, borderTopStyle: "dashed" }} /> Model PE
           </span>
           <span className="flex items-center gap-1.5">
-            <span className="inline-block h-2.5 w-2.5 rounded-full" style={{ background: C.above }} /> Above model
+            <span style={{ display: "inline-block", width: 10, height: 10, borderRadius: 5, background: C.above }} /> Above model
           </span>
           <span className="flex items-center gap-1.5">
-            <span className="inline-block h-2.5 w-2.5 rounded-full" style={{ background: C.below }} /> Below model
+            <span style={{ display: "inline-block", width: 10, height: 10, borderRadius: 5, background: C.below }} /> Below model
           </span>
         </div>
       </div>
