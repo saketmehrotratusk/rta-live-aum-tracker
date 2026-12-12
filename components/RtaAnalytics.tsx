@@ -136,7 +136,7 @@ const NAV: { key: Section; label: string; icon: React.ReactNode; grey?: boolean 
 const TITLES: Record<Section, string> = {
   summary: "AUM Summary",
   sip: "Industry SIP",
-  amcaum: "AMC-wise Equity AUM",
+  amcaum: "AMC-wise AUM",
   predictor: "AUM Predictor",
   share: "Market Share",
   yields: "Yields",
@@ -420,7 +420,7 @@ export default function RtaAnalytics({
             )}
 
             {section === "sip" && <IndustrySip flows={flows} ds={ds} all={allFit} ma={s.ma} aumOnly={s.aumOnly} basisUnit={fitUnit} />}
-            {section === "amcaum" && <AmcAum hist={amcHist} company={company} series={amcSeries} />}
+            {section === "amcaum" && <AmcAum hist={amcHist} company={company} series={amcSeries} aum={ds.aum} />}
             {section === "summary" && <AumSummary aum={ds.aum} asOf={ds.asOf} debtRate={ds.debtRate} isLive={isLive} />}
             {section === "ratio" && fit && <Ratio fit={fit} s={s} ticker={ds.company.ticker} basisUnit={fitUnit} priceNote={priceNote} />}
             {section === "regression" && fit && <Regression fit={fit} s={s} ticker={ds.company.ticker} modelledN={modelledN} priceNote={priceNote} />}
