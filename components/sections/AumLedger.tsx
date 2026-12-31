@@ -288,14 +288,14 @@ export default function AumLedger({ series, kind = "equity", source }: { series:
   return (
     <section className="pl-panel" aria-label={`${Kind} AUM ledger`}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap", marginBottom: 8 }}>
-        <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">{Kind} AUM ledger · industry and by RTA · daily averages</p>
+        <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">{Kind} AUM ledger · {ok.length > 1 ? "industry and by RTA" : ok[0].title} · daily averages</p>
         {nextQ ? (
           <label style={{ fontSize: 13, display: "flex", alignItems: "center", gap: 6, cursor: "pointer" }}>
             <input type="checkbox" checked={project} onChange={(e) => setProject(e.target.checked)} /> Project {nextQ}
           </label>
         ) : null}
       </div>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(420px, 1fr))", gap: 12 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(420px, 1fr))", gap: 12, maxWidth: ok.length > 1 ? undefined : 760 }}>
         {ok.map((s) => (
           <Ledger key={s.key} s={s} project={project} kind={kind} />
         ))}

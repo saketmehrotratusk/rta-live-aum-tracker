@@ -212,6 +212,8 @@ export default function RtaAnalytics({
   const [msSaved, setMsSaved] = useState<SavedMarketShare>(marketShare);
   const [consol, setConsol] = useState(false); // Market Share only: CAMS + KFintech side by side
   const showConsol = consol && section === "share";
+  const [amcBoth, setAmcBoth] = useState(true); // AMC-wise AUM only: industry + CAMS + KFintech together
+  const showBoth = amcBoth && section === "amcaum";
   const [fcSaved, setFcSaved] = useState<SavedForecast>(forecast);
   const valSaved = valSavedAll[company];
   const valCfg = valCfgAll[company];
@@ -367,7 +369,7 @@ export default function RtaAnalytics({
             <div className="pl-tabs" role="tablist" aria-label="RTA" hidden={section === "summary"}>
               {datasets.map((d) => {
                 const key = d.company.key as CompanyKey;
-                const on = key === company && !showConsol;
+                const on = key === company && !showConsol && !showBoth;
                 const t = on ? { last: last.c, chg: dayChg } : tabQuote(d, live);
                 return (
                   <button
@@ -380,6 +382,7 @@ export default function RtaAnalytics({
                     className={`pl-tab${on ? " is-active" : ""}`}
                     onClick={() => {
                       setConsol(false);
+                      if (section === "amcaum") setAmcBoth(false);
                       setCompany(key);
                     }}
                   >
@@ -405,6 +408,20 @@ export default function RtaAnalytics({
                   <span className="pl-tab-px">CAMS + KFin</span>
                 </button>
               )}
+              {section === "amcaum" && (
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={showBoth}
+                  tabIndex={showBoth ? 0 : -1}
+                  title="Industry, CAMS and KFintech side by side"
+                  className={`pl-tab${showBoth ? " is-active" : ""}`}
+                  onClick={() => setAmcBoth(true)}
+                >
+                  Both
+                  <span className="pl-tab-px">CAMS + KFin</span>
+                </button>
+              )}
             </div>
 
             {showFitBar && (
@@ -420,7 +437,7 @@ export default function RtaAnalytics({
             )}
 
             {section === "sip" && <IndustrySip flows={flows} ds={ds} all={allFit} ma={s.ma} aumOnly={s.aumOnly} basisUnit={fitUnit} />}
-            {section === "amcaum" && <AmcAum hist={amcHist} company={company} series={amcSeries} aum={ds.aum} />}
+            {section === "amcaum" && <AmcAum hist={amcHist} company={company} both={amcBoth} series={amcSeries} aum={ds.aum} />}
             {section === "summary" && <AumSummary aum={ds.aum} asOf={ds.asOf} debtRate={ds.debtRate} isLive={isLive} />}
             {section === "ratio" && fit && <Ratio fit={fit} s={s} ticker={ds.company.ticker} basisUnit={fitUnit} priceNote={priceNote} />}
             {section === "regression" && fit && <Regression fit={fit} s={s} ticker={ds.company.ticker} modelledN={modelledN} priceNote={priceNote} />}
